@@ -111,6 +111,8 @@ public static class HookRules
     {
         if (string.IsNullOrWhiteSpace(path)) return HookVerdict.Pass;
         if (M(path, @"(?i)\.template\.")) return HookVerdict.Pass;
+        // la scratchpad e i file temporanei delle sessioni non stanno in nessun repo: niente finisce in git
+        if (M(path, @"(?i)[\\/]AppData[\\/]Local[\\/]Temp[\\/]claude[\\/]")) return HookVerdict.Pass;
         if (!M(path, @"(?i)\.(json|config|xml|yml|yaml|ps1|psm1|env|ini|sh)$")) return HookVerdict.Pass;
         if (string.IsNullOrWhiteSpace(content)) return HookVerdict.Pass;
         const string pattern = @"(?i)(password|pwd|apikey|api_key|clientsecret|client_secret|accesskey|token)[a-z_]*\s*[""']?\s*[:=]\s*([""']?)([^""'\s,;}]{6,})";

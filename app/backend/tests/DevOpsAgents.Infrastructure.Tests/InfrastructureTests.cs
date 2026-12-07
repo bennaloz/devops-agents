@@ -945,3 +945,43 @@ public class DevelopDeployInfrastructureTests
         }
     }
 }
+
+/// <summary>D62: i file della PR e un file del repo, per il controllo del recinto, su Azure Repos e su GitHub.</summary>
+public class ScopeInfrastructureTests
+{
+    [Fact]
+    public async Task Azure_Repos_i_file_dell_ultima_iterazione_senza_cartelle_con_il_nome_di_prima()
+    {
+        var h = new FakeHttp((r, _) => r.RequestUri!.ToString() switch
+        {
+            var u when u.Contains("/iterations?") => FakeHttp.Ok("""{ "value": [ { "id": 1 }, { "id": 3 } ] }"""),
+            var u when u.Contains("/iterations/3/changes") => FakeHttp.Ok("""{ "changeEntries": [ { "item": { "path": "/src/a.cs" } }, { "item": { "path": "/src", "isFolder": true } }, { "item": { "path": "/src/b.cs" }, "originalPath": "/src/old.cs" } ] }"""),
+            _ => (System.Net.HttpStatusCode.NotFound, "{}"),
+        });
+        var files = await new AzureReposCodeHost(Tx.Ado(h)).GetPullRequestFilesAsync(Tx.AzureArea, 5);
+        Assert.Equal(["src/a.cs", "src/b.cs", "src/old.cs"], files);
+    }
+
+    [Fact]
+    public async Task Un_file_del_repo_che_non_c_e_vale_null_su_Azure_Repos_e_su_GitHub()
+    {
+        var ok = new FakeHttp((_, _) => FakeHttp.Ok("""{ "content": "{ }" }"""));
+        Assert.Equal("{ }", await new AzureReposCodeHost(Tx.Ado(ok)).GetRepoFileAsync(Tx.AzureArea, "azure-pipelines/build-paths.json", "develop"));
+        Assert.Contains("versionDescriptor.version=develop", ok.Calls.Single().Url);
+        var missing = new FakeHttp((_, _) => (System.Net.HttpStatusCode.NotFound, "{}"));
+        Assert.Null(await new AzureReposCodeHost(Tx.Ado(missing)).GetRepoFileAsync(Tx.AzureArea, "x.json", "develop"));
+        Assert.Null(await Tx.Gh(missing).GetRepoFileAsync(Tx.GitHubArea, "x.json", "develop"));
+    }
+
+    [Fact]
+    public async Task GitHub_i_file_della_PR_pagina_per_pagina()
+    {
+        var page1 = "[" + string.Join(",", Enumerable.Range(1, 100).Select(i => $$"""{ "filename": "f{{i}}.cs" }""")) + "]";
+        var h = new FakeHttp((r, _) => r.RequestUri!.ToString().EndsWith("page=1") ? FakeHttp.Ok(page1) : FakeHttp.Ok("""[ { "filename": "new.cs", "previous_filename": "old.cs" } ]"""));
+        var files = await Tx.Gh(h).GetPullRequestFilesAsync(Tx.GitHubArea, 7);
+        Assert.Equal(102, files.Count);
+        Assert.Contains("old.cs", files);
+        Assert.Equal(2, h.Calls.Count);
+        Assert.StartsWith("https://api.github.com/repos/acme/web/pulls/7/files?per_page=100&page=", h.Calls[0].Url);
+    }
+}

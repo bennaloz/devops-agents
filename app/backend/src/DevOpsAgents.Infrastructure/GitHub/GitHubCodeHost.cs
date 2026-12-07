@@ -159,6 +159,28 @@ public sealed class GitHubCodeHost(HttpClient http, Func<string> token, AdoClien
         return pr is null ? null : new(StatusOf(pr), pr.Str("head", "ref") ?? "", StatusOf(pr) == PrStatuses.Completed ? pr.Str("merge_commit_sha") : null);
     }
 
+    /// <summary>Come Get-GhFilePr: i file della PR a pagine da 100, con il nome di prima dei rinominati.</summary>
+    public async Task<IReadOnlyList<string>> GetPullRequestFilesAsync(AreaMapping area, int prId, CancellationToken ct = default)
+    {
+        var files = new List<string>();
+        int got, page = 1;
+        do
+        {
+            var items = (await SendAsync(HttpMethod.Get, $"/repos/{Repo(area)}/pulls/{prId}/files?per_page=100&page={page++}", ct: ct)).Items().ToList();
+            foreach (var f in items)
+                foreach (var p in new[] { f.Str("filename"), f.Str("previous_filename") })
+                    if (!string.IsNullOrEmpty(p)) files.Add(p);
+            got = items.Count;
+        } while (got >= 100);
+        return files.Distinct().ToList();
+    }
+
+    public async Task<string?> GetRepoFileAsync(AreaMapping area, string path, string branch, CancellationToken ct = default)
+    {
+        try { return await GetFileAsync(Repo(area), path, branch, ct); }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound) { return null; }
+    }
+
     /// <summary>Come Test-GhCommitContenuto: il confronto di GitHub fra i due commit dice ahead o identical.</summary>
     public async Task<bool> ContainsCommitAsync(AreaMapping area, string commit, string inCommit, CancellationToken ct = default)
     {

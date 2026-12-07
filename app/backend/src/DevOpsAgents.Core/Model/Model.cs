@@ -86,7 +86,9 @@ public sealed record AreaMapping(
     SourceControl Source = SourceControl.AzureRepos,
     string? GitHubRepo = null,
     /// <summary>D59: la voce collaudo della mappa. Con questa, la card si collauda nel suo ambiente Docker invece che in Test.</summary>
-    TestEnvironmentSpec? TestEnvironment = null);
+    TestEnvironmentSpec? TestEnvironment = null,
+    /// <summary>D62: le voci di azure-pipelines/build-paths.json del componente (recinto): i file che le sue card possono toccare.</summary>
+    IReadOnlyList<string>? Scope = null);
 
 /// <summary>
 /// D59: l'ambiente di collaudo di un componente (voce collaudo di config/mappa.json): il file compose (relativo al worktree), i nomi
@@ -252,4 +254,6 @@ public sealed record Snapshot(
     /// <summary>D52: per la card di chiusura, gli errori di codice della build rossa (validazione o deploy); null se non ce ne sono.</summary>
     string? BuildErrors = null,
     /// <summary>D61: per una card in Ready to deploy (test), l'ultimo deploy di develop in Test riuscito e se la contiene; null se non lo aspetta.</summary>
-    DevelopDeploy? DevelopDeploy = null);
+    DevelopDeploy? DevelopDeploy = null,
+    /// <summary>D62: per una card In development con la PR verde e il recinto nella voce, i file della PR fuori recinto; null se non controllato.</summary>
+    Scope.ScopeCheck? OutsideScope = null);

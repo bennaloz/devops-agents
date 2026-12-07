@@ -154,6 +154,9 @@ public sealed class DemoWorld : IBoard, ICodeHost, ICodeHostResolver, ICiService
     }
     // nella demo il deploy di develop contiene tutto quello che e stato unito
     public Task<bool> ContainsCommitAsync(AreaMapping a, string commit, string inCommit, CancellationToken ct = default) => Task.FromResult(true);
+    // nella demo le aree non hanno il recinto: queste letture non servono
+    public Task<IReadOnlyList<string>> GetPullRequestFilesAsync(AreaMapping a, int prId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+    public Task<string?> GetRepoFileAsync(AreaMapping a, string path, string branch, CancellationToken ct = default) => Task.FromResult<string?>(null);
     public Task<string?> GetBuildErrorsAsync(AreaMapping a, int buildId, CancellationToken ct = default) => Task.FromResult<string?>(null);
     public Task<string> PublishFeatureBranchAsync(AreaMapping a, FeatureInfo f, bool bug, CancellationToken ct = default)
     {

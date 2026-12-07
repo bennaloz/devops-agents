@@ -167,8 +167,30 @@ public static class Office
             }).ToArray()),
             ["daFareTu"] = new JsonArray(todo.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["titolo"] = t.Title, ["urlCard"] = t.Url, ["verbo"] = t.Verb, ["testo"] = t.Text, ["ferma"] = t.Stops }).ToArray()),
             ["fila"] = line, ["board"] = board, ["quota"] = Quota(quota, quotaBlock, weeklyThreshold),
+            ["calendario"] = Calendar(DateOnly.FromDateTime(now.ToLocalTime().Date)),
             ["smistatore"] = new JsonObject { ["inGiro"] = inRound, ["ultimoGiro"] = round?.Finished.UtcDateTime.ToString("o"), ["prossimoGiro"] = next?.UtcDateTime.ToString("o") },
         };
+    }
+
+    /// <summary>La Pasqua dell'anno nel calendario gregoriano (l'algoritmo anonimo di Meeus/Jones/Butcher, Get-PasquaUfficio).</summary>
+    public static DateOnly Easter(int year)
+    {
+        int a = year % 19, b = year / 100, c = year % 100, d = b / 4, e = b % 4, f = (b + 8) / 25, g = (b - f + 1) / 3;
+        int h = (19 * a + b - d - g + 15) % 30, i = c / 4, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 22 * l) / 451;
+        return new DateOnly(year, (h + l - 7 * m + 114) / 31, (h + l - 7 * m + 114) % 31 + 1);
+    }
+
+    /// <summary>
+    /// La stagione e la festa di un giorno, per il paesaggio fuori dalla finestra e le decorazioni (Get-StagioneUfficio). Stagione meteorologica;
+    /// festa: natale dal 1 dicembre al 15 gennaio, pasqua dalla domenica delle Palme a Pasquetta, altrimenti null.
+    /// </summary>
+    public static JsonObject Calendar(DateOnly day)
+    {
+        var season = day.Month switch { 12 or 1 or 2 => "inverno", 3 or 4 or 5 => "primavera", 6 or 7 or 8 => "estate", _ => "autunno" };
+        var easter = Easter(day.Year);
+        string? feast = day.Month == 12 || (day.Month == 1 && day.Day <= 15) ? "natale"
+            : day >= easter.AddDays(-7) && day <= easter.AddDays(1) ? "pasqua" : null;
+        return new JsonObject { ["stagione"] = season, ["festa"] = feast };
     }
 
     /// <summary>La quota come la mostra la pagina (Get-QuotaUfficio): libera, riserva, limite (della finestra di 5 ore o settimanale), o sconosciuta.</summary>

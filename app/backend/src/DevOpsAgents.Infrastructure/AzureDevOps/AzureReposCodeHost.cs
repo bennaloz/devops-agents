@@ -123,6 +123,41 @@ public sealed class AzureReposCodeHost(AdoClient ado) : ICodeHost, IPullRequestE
         return pr is null ? null : new(pr.Str("status") ?? "", (pr.Str("sourceRefName") ?? "").Replace("refs/heads/", ""), pr.Str("lastMergeCommit", "commitId"));
     }
 
+    /// <summary>Come Get-AdoFilePr: l'ultima iterazione della PR confrontata con la base, a pagine da 2000.</summary>
+    public async Task<IReadOnlyList<string>> GetPullRequestFilesAsync(AreaMapping area, int prId, CancellationToken ct = default)
+    {
+        var b = $"{RepoUrl(area)}/pullRequests/{prId}/iterations";
+        var last = (await ado.GetAsync($"{b}?api-version=7.1", ct)).Items("value").Select(i => i.Int("id")).Where(i => i is not null).Max();
+        if (last is null) return [];
+        var files = new List<string>();
+        const int page = 2000;
+        int got, skip = 0;
+        do
+        {
+            var entries = (await ado.GetAsync($"{b}/{last}/changes?$compareTo=0&$top={page}&$skip={skip}&api-version=7.1", ct)).Items("changeEntries").ToList();
+            foreach (var c in entries)
+            {
+                if (c["item"] is not { } item || item.Bool("isFolder") == true) continue;
+                foreach (var p in new[] { item.Str("path"), c.Str("originalPath") })
+                    if (!string.IsNullOrEmpty(p)) files.Add(p.TrimStart('/'));
+            }
+            got = entries.Count;
+            skip += got;
+        } while (got >= page);
+        return files.Distinct().ToList();
+    }
+
+    /// <summary>Come Get-AdoFileRepo: null se il file o il ramo non c'e.</summary>
+    public async Task<string?> GetRepoFileAsync(AreaMapping area, string path, string branch, CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await ado.GetAsync($"{RepoUrl(area)}/items?path={E("/" + path.TrimStart('/'))}&versionDescriptor.version={E(branch)}&versionDescriptor.versionType=branch&includeContent=true&$format=json&api-version=7.1", ct);
+            return r.Str("content");
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound || e.Message.Contains("TF401174")) { return null; }
+    }
+
     /// <summary>Come Test-AdoCommitContenuto: l'antenato comune dei due commit e il commit stesso.</summary>
     public async Task<bool> ContainsCommitAsync(AreaMapping area, string commit, string inCommit, CancellationToken ct = default)
     {

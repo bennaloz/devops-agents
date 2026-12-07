@@ -9,7 +9,9 @@ namespace DevOpsAgents.Core.Supervision;
 /// </summary>
 public sealed record RunInfo(int Id, string Project, string Pipeline, string Branch, string? Author, string Status, string? Stage, DateTimeOffset? Start,
     DateTimeOffset? End, string? Result, int DefinitionId, string Kind, string? Url, bool Orchestrator = false, IReadOnlyList<string>? Components = null,
-    string? Waiting = null, string? SourceVersion = null, IReadOnlyDictionary<string, string>? TemplateParameters = null, string? Agent = null, string? Pool = null);
+    string? Waiting = null, string? SourceVersion = null, IReadOnlyDictionary<string, string>? TemplateParameters = null, string? Agent = null, string? Pool = null,
+    /// <summary>La posizione nella coda dei worker Forgejo, quando il relay la scrive nel nome del job (Waiting "forgejo").</summary>
+    int? QueuePosition = null);
 
 public sealed record AgentInfo(string Name, bool Online, bool Enabled, int? JobBuildId = null, string? JobPipeline = null, string? JobUrl = null);
 
@@ -51,7 +53,14 @@ public static class PipelineRules
     public static string Branch(string? sourceBranch) =>
         Regex.Replace(Regex.Replace(sourceBranch ?? "", "^refs/heads/", ""), @"^refs/pull/(\d+)/merge$", "PR #$1");
 
-    public sealed record Phase(bool Approval, string? Stage, string? Waiting, IReadOnlyList<string> Workers);
+    public sealed record Phase(bool Approval, string? Stage, string? Waiting, IReadOnlyList<string> Workers, int? Position = null);
+
+    /// <summary>
+    /// Un run mandato su Forgejo dal relay (worker FJ): il relay mette alla run il tag forgejo-&lt;runner&gt;, con il runner che la esegue. Il job e
+    /// agentless, quindi non ha agenti: dove gira lo dice il tag. Null se la run non ha il tag.
+    /// </summary>
+    public static string? ForgejoRunner(IEnumerable<string>? tags) =>
+        tags?.FirstOrDefault(t => t.StartsWith("forgejo-", StringComparison.OrdinalIgnoreCase)) is { } t ? t["forgejo-".Length..] : null;
 
     /// <summary>
     /// Dove e fermo un run in corso, dalla timeline (Get-FaseRun): l'approvazione o la validazione manuale che aspetta (con la fase che la
@@ -83,6 +92,13 @@ public static class PipelineRules
             var liveStages = recs.Where(r => Running(r, "Stage")).Select(r => S(r, "id")).ToHashSet();
             var pending = recs.FirstOrDefault(r => S(r, "type") == "Job" && S(r, "state") == "pending" && UpToStage(r, 4) is { } st && liveStages.Contains(S(st, "id")));
             if (pending is not null) return new(false, S(pending, "name"), "agente", workers);
+        }
+        // un run su Forgejo in attesa di un posto sul runner: il job agentless e in corso ma il lavoro e in coda; il relay scrive la
+        // posizione nel nome del job ("Forgejo: in coda, 3" e il simbolo di grado)
+        foreach (var r in recs.Where(r => Running(r, "Job")))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(S(r, "name") ?? "", @"^Forgejo: in coda(?:, (\d+)°)?$");
+            if (m.Success) return new(false, S(r, "name"), "forgejo", workers, m.Groups[1].Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null);
         }
         // lo stage "__default" e quello implicito delle pipeline senza stage: non dice niente, si mostra il job
         var stage = recs.FirstOrDefault(r => Running(r, "Stage") && !(S(r, "name") ?? "").StartsWith("__", StringComparison.Ordinal));

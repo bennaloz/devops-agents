@@ -130,6 +130,8 @@ export interface RunInfo {
   id: number; project: string; pipeline: string; branch: string; author?: string; status: 'inCoda' | 'inCorso' | 'inAttesa' | 'concluso';
   stage?: string; start?: string; end?: string; result?: string; definitionId: number; kind: string; url?: string; orchestrator: boolean;
   components?: string[]; waiting?: string; agent?: string; pool?: string;
+  /** In coda sui worker Forgejo: la posizione scritta dal relay. */
+  queuePosition?: number;
 }
 export interface AgentPoolInfo { pool: string; agents: { name: string; online: boolean; enabled: boolean; jobPipeline?: string; jobUrl?: string }[]; }
 export interface PipelineView {

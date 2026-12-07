@@ -158,9 +158,9 @@
               <tr [class.urgente]="r.status === 'inAttesa'">
                 <td><a [href]="r.url" target="_blank" rel="noopener">{{ r.pipeline }}</a> <span class="tenue">{{ r.project }}</span></td>
                 <td>{{ r.branch }}</td>
-                <td>{{ r.status === 'inAttesa' ? 'da approvare' : r.status === 'inCoda' ? (r.waiting === 'controllo' ? 'aspetta un controllo' : 'in coda') : 'in corso' }}</td>
+                <td>{{ r.status === 'inAttesa' ? 'da approvare' : r.status === 'inCoda' ? (r.waiting === 'controllo' ? 'aspetta un controllo' : 'in coda') : 'in corso' }}@if (r.queuePosition) { · {{ r.queuePosition }}° }</td>
                 <td>{{ r.stage ?? '' }}</td>
-                <td>{{ r.agent ?? r.pool ?? '' }}</td>
+                <td>@if (r.pool === 'forgejo') { worker FJ: }{{ r.agent ?? r.pool ?? '' }}</td>
                 <td>{{ r.start | date: 'dd/MM HH:mm' }}</td>
               </tr>
             } @empty { <tr><td colspan="6" class="tenue">niente in corso</td></tr> }

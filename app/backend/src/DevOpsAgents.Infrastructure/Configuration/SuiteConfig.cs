@@ -57,6 +57,7 @@ public sealed record SuiteConfig(
         {
             ActiveSessions = I("sessioniAttive", 3),
             CardsInDevelopmentPerRepo = I("cardInSviluppoPerRepo", 1),
+            DevelopmentSlotPerComponent = l["postoSviluppoPerComponente"]?.GetValue<bool>() ?? false,
             CardsInTestPerComponent = I("cardInTestPerComponente", 1),
             ReviewRounds = I("giriRevisione", 2),
             TestRounds = I("giriCollaudo", 2),
@@ -99,7 +100,8 @@ public sealed record SuiteConfig(
             areas.Add(new AreaMapping(
                 a["area"]!.GetValue<string>(), a["repo"]!.GetValue<string>(), a["cartella"]?.GetValue<string>() ?? "",
                 a["progettoAdo"]!.GetValue<string>(), a["componente"]?.GetValue<string>() ?? "",
-                a["pipelineDeploy"]?.GetValue<int>(), a["urlTest"]?.GetValue<string>(), kind, gh, TestEnvironmentOf(a)));
+                a["pipelineDeploy"]?.GetValue<int>(), a["urlTest"]?.GetValue<string>(), kind, gh, TestEnvironmentOf(a),
+                a["recinto"]?.AsArray().Select(x => x!.GetValue<string>()).ToList()));
         }
         AreaMapping? memory = null;
         if (m["memoria"] is JsonObject mm)

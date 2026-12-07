@@ -113,7 +113,7 @@ public sealed class Dispatcher(
             var key = names.KeyOf(c.State);
             if (FindArea(c) is not { } area) continue;
             // D60: una card in pausa non tiene il posto in sviluppo del suo repo; in Test si, l'ambiente resta occupato
-            if (key == K.InDevelopment && !DecisionEngine.IsPaused(c, baseCtx)) Add(inDev, area.Repo, c.Id);
+            if (key == K.InDevelopment && !DecisionEngine.IsPaused(c, baseCtx)) Add(inDev, Scope.ScopeRules.DevelopmentSlotKey(area, limits), c.Id);
             if (key is not null && K.InTest.Contains(key))
             {
                 Add(inTest, area.Component, c.Id);
@@ -178,7 +178,7 @@ public sealed class Dispatcher(
                     {
                         await ExecuteAsync(action, snapshot, area, local, state, ct);
                         // i posti si aggiornano nel giro: la card dopo vede quello appena occupato
-                        if (action is MoveCard { State: K.InDevelopment } or MoveBack { State: K.InDevelopment }) Add(inDev, area.Repo, card.Id);
+                        if (action is MoveCard { State: K.InDevelopment } or MoveBack { State: K.InDevelopment }) Add(inDev, Scope.ScopeRules.DevelopmentSlotKey(area, limits), card.Id);
                         if (action is MoveCard m && K.InTest.Contains(m.State))
                         {
                             Add(inTest, area.Component, card.Id);
@@ -424,7 +424,27 @@ public sealed class Dispatcher(
         var fresh = comments.Where(c => c.Id > local.LastCommentId).ToList();
         var feature = await FeatureContextAsync(card, area, ct);
         var errors = feature is { IsClosing: true, Error: null } ? await ClosingBuildErrorsAsync(key, area, local, pr, run, ct) : null;
-        return new Snapshot(card, local, area, fresh, history, tasks, preds, pr, run, deploy, feature, comments, errors, developDeploy);
+        var outside = key == K.InDevelopment && pr is { Validation: Validations.Green } ? await OutsideScopeAsync(area, pr, local, ct) : null;
+        return new Snapshot(card, local, area, fresh, history, tasks, preds, pr, run, deploy, feature, comments, errors, developDeploy, outside);
+    }
+
+    /// <summary>
+    /// D62: i file della PR fuori dal recinto del componente (Get-FuoriRecintoPr). Le glob si leggono dalla destinazione della PR: sono quelle che
+    /// valgono dopo il merge. Una lettura fallita e un errore detto al reviewer: un controllo che salta in silenzio vale come se non ci fosse.
+    /// </summary>
+    private async Task<Scope.ScopeCheck?> OutsideScopeAsync(AreaMapping area, PullRequestInfo pr, CardLocalState local, CancellationToken ct)
+    {
+        if (area.Scope is not { Count: > 0 } keys) return null;
+        var destination = local.Destination ?? "develop";
+        try
+        {
+            var host = code.For(area);
+            if (await host.GetRepoFileAsync(area, Scope.ScopeRules.BuildPathsFile, destination, ct) is not { Length: > 0 } text)
+                return new Scope.ScopeCheck(null, $"{Scope.ScopeRules.BuildPathsFile} non c'e su {destination}");
+            var globs = Scope.ScopeRules.Globs(text, keys);
+            return new Scope.ScopeCheck(Scope.ScopeRules.Outside(await host.GetPullRequestFilesAsync(area, pr.Id, ct), globs));
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return new Scope.ScopeCheck(null, e.Message); }
     }
 
     /// <summary>

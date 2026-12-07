@@ -56,6 +56,8 @@ internal sealed class CardDesk : ICardEditor, ICodeHost, ICodeHostResolver, IPul
     public bool NeedsCardLink => false;
     public Task<PullRequestRef?> GetPullRequestByIdAsync(AreaMapping area, int prId, CancellationToken ct = default) => Task.FromResult(Pr);
     public Task<bool> ContainsCommitAsync(AreaMapping area, string commit, string inCommit, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<IReadOnlyList<string>> GetPullRequestFilesAsync(AreaMapping area, int prId, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<string?> GetRepoFileAsync(AreaMapping area, string path, string branch, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<int> RequeueValidationsAsync(AreaMapping area, string branch, string destination, bool expiredOnly, CancellationToken ct = default) { Writes.Add($"rilancia {branch}"); return Task.FromResult(1); }
     public Task<IReadOnlyList<string>> ListBranchesAsync(AreaMapping area, string prefix, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<string>>(Branches.Where(b => b.StartsWith(prefix, StringComparison.Ordinal)).ToList());

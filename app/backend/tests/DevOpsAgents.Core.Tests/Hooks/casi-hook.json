@@ -143,16 +143,55 @@
     }
   },
   {
+    "hook": "deny-secrets-in-repo",
+    "expected": 0,
+    "what": "scratchpad della sessione (barre rovesce)",
+    "role": null,
+    "hostCollaudo": null,
+    "input": {
+      "tool_input": {
+        "content": "{ \"Password\": \"Zuppa2026!\" }",
+        "file_path": "C:\\Users\\x\\AppData\\Local\\Temp\\claude\\abc\\scratchpad\\prova.json"
+      }
+    }
+  },
+  {
+    "hook": "deny-secrets-in-repo",
+    "expected": 0,
+    "what": "scratchpad della sessione (barre dritte)",
+    "role": null,
+    "hostCollaudo": null,
+    "input": {
+      "tool_input": {
+        "content": "$password = \"Zuppa2026!\"",
+        "file_path": "C:/Users/x/AppData/Local/Temp/claude/abc/scratchpad/prova.ps1"
+      }
+    }
+  },
+  {
+    "hook": "deny-secrets-in-repo",
+    "expected": 2,
+    "what": "segreto vero: cartella Temp/claude dentro un repo",
+    "role": null,
+    "hostCollaudo": null,
+    "input": {
+      "tool_input": {
+        "content": "{ \"Password\": \"Zuppa2026!\" }",
+        "file_path": "C:/develop/GIT/x/Temp/claude/appsettings.json"
+      }
+    }
+  },
+  {
     "hook": "deny-commit-outside-worktree",
     "expected": 2,
     "what": "commit nella working copy di un altro repo (Bash)",
     "role": null,
     "hostCollaudo": null,
     "input": {
+      "cwd": "C:/develop/GIT/DevOps.Agents",
       "tool_input": {
         "command": "git commit -m x"
       },
-      "cwd": "C:/develop/GIT/DevOps.Agents",
       "tool_name": "Bash"
     }
   },
@@ -163,10 +202,10 @@
     "role": null,
     "hostCollaudo": null,
     "input": {
+      "cwd": "C:/develop/GIT/Acme.Agenda",
       "tool_input": {
         "command": "git commit -m x"
       },
-      "cwd": "C:/develop/GIT/Acme.Agenda",
       "tool_name": "PowerShell"
     }
   },
@@ -177,10 +216,10 @@
     "role": null,
     "hostCollaudo": null,
     "input": {
+      "cwd": "C:/develop/GIT/_wt/DevOps.Agents/slug",
       "tool_input": {
         "command": "git commit -m x"
       },
-      "cwd": "C:/develop/GIT/_wt/DevOps.Agents/slug",
       "tool_name": "PowerShell"
     }
   },
@@ -191,10 +230,10 @@
     "role": null,
     "hostCollaudo": null,
     "input": {
+      "cwd": "C:/develop/GIT",
       "tool_input": {
         "command": "Set-Location C:\\develop\\GIT\\_wt\\Acme.AI\\slug; git commit -m x"
       },
-      "cwd": "C:/develop/GIT",
       "tool_name": "PowerShell"
     }
   },
@@ -205,10 +244,10 @@
     "role": null,
     "hostCollaudo": null,
     "input": {
+      "cwd": "C:/develop/GIT/_wt/Acme.AI/slug",
       "tool_input": {
         "command": "Set-Location C:\\develop\\GIT\\Acme.AI; git commit -m x"
       },
-      "cwd": "C:/develop/GIT/_wt/Acme.AI/slug",
       "tool_name": "PowerShell"
     }
   },
@@ -1065,8 +1104,8 @@
     "hostCollaudo": null,
     "input": {
       "tool_input": {
-        "file_path": "C:/x/Auth.ps1",
         "new_string": "    $Token = Get-Content ~/.claude/file.txt -Raw",
+        "file_path": "C:/x/Auth.ps1",
         "old_string": "x"
       }
     }
@@ -1222,8 +1261,8 @@
     "hostCollaudo": null,
     "input": {
       "tool_input": {
-        "file_path": "C:/x/Auth.ps1",
         "new_string": "$env:Keycloak__ClientSecret = \"8f3a9c21-bb10-4e77\"",
+        "file_path": "C:/x/Auth.ps1",
         "old_string": "x"
       }
     }
@@ -1470,8 +1509,8 @@
     "hostCollaudo": null,
     "input": {
       "tool_input": {
-        "prompt": "x",
-        "url": "https://sso.acme.com/"
+        "url": "https://sso.acme.com/",
+        "prompt": "x"
       },
       "tool_name": "WebFetch"
     }

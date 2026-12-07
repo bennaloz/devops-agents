@@ -79,6 +79,11 @@ internal sealed class World : IBoard, ICodeHost, ICodeHostResolver, ICiService, 
     /// <summary>D61: i commit contenuti nel deploy di develop (commit -> deploy), e le richieste fatte.</summary>
     public HashSet<(string Commit, string In)> Contained { get; } = [];
     public Task<bool> ContainsCommitAsync(AreaMapping a, string commit, string inCommit, CancellationToken ct = default) => Task.FromResult(commit == inCommit || Contained.Contains((commit, inCommit)));
+    /// <summary>D62: i file delle PR (per numero) e i file dei repo (percorso@ramo).</summary>
+    public Dictionary<int, IReadOnlyList<string>> PrFiles { get; } = new();
+    public Dictionary<string, string> RepoFiles { get; } = new();
+    public Task<IReadOnlyList<string>> GetPullRequestFilesAsync(AreaMapping a, int prId, CancellationToken ct = default) => Task.FromResult(PrFiles.GetValueOrDefault(prId) ?? []);
+    public Task<string?> GetRepoFileAsync(AreaMapping a, string path, string branch, CancellationToken ct = default) => Task.FromResult(RepoFiles.GetValueOrDefault($"{path}@{branch}"));
     public DeployedRun? DevelopDeploy { get; set; }
     public Task<DeployedRun?> GetLastSucceededDeployAsync(AreaMapping a, string branch, CancellationToken ct = default) => Task.FromResult(branch == "develop" ? DevelopDeploy : null);
     public string? BuildErrors { get; set; }
@@ -147,8 +152,8 @@ internal sealed class World : IBoard, ICodeHost, ICodeHostResolver, ICiService, 
     public Task<Dictionary<int, CardLocalState>> LoadAsync(CancellationToken ct = default) => Task.FromResult(State);
     public Task SaveAsync(IReadOnlyDictionary<int, CardLocalState> s, CancellationToken ct = default) { State = s.ToDictionary(); return Task.CompletedTask; }
 
-    public Dispatcher Dispatcher(bool onlyMine = true) =>
-        new(this, this, this, this, this, this, new DecisionEngine(), Fx.Names, new Limits(), [Fx.Area], this, NullLogger<Dispatcher>.Instance, new DispatcherOptions { OnlyMine = onlyMine });
+    public Dispatcher Dispatcher(bool onlyMine = true, AreaMapping? area = null, Limits? limits = null) =>
+        new(this, this, this, this, this, this, new DecisionEngine(), Fx.Names, limits ?? new Limits(), [area ?? Fx.Area], this, NullLogger<Dispatcher>.Instance, new DispatcherOptions { OnlyMine = onlyMine });
 }
 
 public class DispatcherTests

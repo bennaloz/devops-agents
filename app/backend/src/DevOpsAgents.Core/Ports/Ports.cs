@@ -52,6 +52,10 @@ public interface ICodeHost
     Task<PullRequestRef?> GetPullRequestByIdAsync(AreaMapping area, int prId, CancellationToken ct = default);
     /// <summary>D61: vero se <paramref name="commit"/> e contenuto in <paramref name="inCommit"/> (e un suo antenato, o e lui).</summary>
     Task<bool> ContainsCommitAsync(AreaMapping area, string commit, string inCommit, CancellationToken ct = default);
+    /// <summary>D62: i file che la PR cambia (relativi alla radice, con '/'), anche il nome di prima di un rinominato; senza cartelle.</summary>
+    Task<IReadOnlyList<string>> GetPullRequestFilesAsync(AreaMapping area, int prId, CancellationToken ct = default);
+    /// <summary>D62: il contenuto di un file del repo sulla punta di un ramo, come testo; null se il file non c'e.</summary>
+    Task<string?> GetRepoFileAsync(AreaMapping area, string path, string branch, CancellationToken ct = default);
     /// <summary>true se la PR deve essere collegata alla card con un link (GitHub); Azure Repos la collega da se.</summary>
     bool NeedsCardLink { get; }
 }

@@ -69,6 +69,8 @@ public sealed record Limits
 {
     public int ActiveSessions { get; init; } = 3;
     public int CardsInDevelopmentPerRepo { get; init; } = 1;
+    /// <summary>D62: con il recinto nella voce della mappa il posto in sviluppo e del componente, non del repo (postoSviluppoPerComponente).</summary>
+    public bool DevelopmentSlotPerComponent { get; init; }
     public int CardsInTestPerComponent { get; init; } = 1;
     public int ReviewRounds { get; init; } = 2;
     public int TestRounds { get; init; } = 2;

@@ -75,7 +75,8 @@ public sealed class AdoPipelineReader(AdoClient ado, int hours = 24, int lastOrc
         var phase = new PipelineRules.Phase(false, null, null, []);
         try { phase = PipelineRules.PhaseOf((await ado.GetAsync($"/{E(project)}/_apis/build/builds/{b.Int("id")}/timeline?api-version=7.1", ct))?["records"] as JsonArray); }
         catch (Exception e) when (e is not OperationCanceledException) { }
-        return Run(b, project, phase.Approval ? "inAttesa" : phase.Waiting is not null ? "inCoda" : "inCorso", phase.Stage, phase.Waiting, orchestrator, phase.Workers);
+        return Run(b, project, phase.Approval ? "inAttesa" : phase.Waiting is not null ? "inCoda" : "inCorso", phase.Stage, phase.Waiting, orchestrator, phase.Workers)
+            with { QueuePosition = phase.Position };
     }
 
     private RunInfo Run(JsonNode b, string project, string status, string? stage, string? waiting, bool orchestrator, IReadOnlyList<string>? workers = null)
@@ -89,6 +90,8 @@ public sealed class AdoPipelineReader(AdoClient ado, int hours = 24, int lastOrc
         var mine = (workers ?? []).Where(w => !w.StartsWith("Azure Pipelines", StringComparison.Ordinal) && !w.StartsWith("Hosted Agent", StringComparison.Ordinal)).Distinct().ToList();
         var hosted = (workers ?? []).Count > mine.Count;
         var pool = (workers ?? []).Count == 0 ? null : mine.Count == 0 ? "cloud" : hosted ? "misto" : "interno";
+        // un run su Forgejo: dove gira lo dice il tag del relay, non gli agenti (il job e agentless)
+        if (PipelineRules.ForgejoRunner((b["tags"] as JsonArray)?.Select(t => t?.GetValue<string>()).OfType<string>()) is { } runner) { pool = "forgejo"; mine = [runner]; }
         return new RunInfo(b.Int("id")!.Value, project, name, PipelineRules.Branch(b.Str("sourceBranch")), b.Str("requestedFor", "displayName"), status, stage,
             start, b.Date("finishTime"), b.Str("result"), def.Int("id") ?? 0, PipelineRules.Kind(name, b.Str("reason"), orchestrator),
             $"{ado.Organization}/{E(project)}/_build/results?buildId={b.Int("id")}", orchestrator, components, waiting, b.Str("sourceVersion"), tp,

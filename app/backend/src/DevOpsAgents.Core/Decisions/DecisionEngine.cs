@@ -339,7 +339,8 @@ public sealed class DecisionEngine
                 if (a.Local.RedInARow >= a.Ctx.Limits.RedInARow) return [new PutOnHold("troppe validazioni rosse di fila", "limite")];
                 return [new LaunchSession("dev", "rossa", pr.LogUrl)];
             case Validations.Green:
-                return [new MoveCard(K.InReview), new LaunchSession("reviewer", "verde")];
+                // D62: il recinto lo controlla lo smistatore sui file della PR; se un file fuori e un'eccezione giustificata lo giudica il reviewer
+                return [new MoveCard(K.InReview), new LaunchSession("reviewer", "verde", Scope.ScopeRules.Attachment(a.S.OutsideScope, a.S.Area?.Component ?? ""))];
             case Validations.Expired:
                 return [new RequeueExpiredValidations()];
             case Validations.Conflicts:
@@ -816,7 +817,7 @@ public sealed class DecisionEngine
         }
         if (waiting.Count > 0) return new BlockReason("predecessori", role, Cards: waiting);
         if (a.Key != K.Ready) return null;
-        var repo = a.S.Area?.Repo ?? "";
+        var repo = a.S.Area is { } area ? Scope.ScopeRules.DevelopmentSlotKey(area, a.Ctx.Limits) : "";
         var others = Others(a.Ctx.InDevelopmentByRepo, repo, a.Id);
         if (others.Count >= a.Ctx.Limits.CardsInDevelopmentPerRepo) return new BlockReason("limiteRepo", "dev", repo, others);
         return null;
