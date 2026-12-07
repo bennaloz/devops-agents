@@ -36,6 +36,14 @@ $cases = @(
        Input = @{ tool_input = @{ file_path = 'C:/x/Service.cs'; content = 'var password = cfg["Secret"];' } } }
     @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 0; What = 'config senza segreti'
        Input = @{ tool_input = @{ file_path = 'C:/x/appsettings.json'; content = '{ "Serilog": { "MinimumLevel": "Information" } }' } } }
+    # La cartella temporanea delle sessioni non sta in nessun repo: l'hook non la guarda. Vale solo sotto
+    # AppData\Local\Temp\claude: una cartella Temp/claude dentro un repo resta controllata.
+    @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 0; What = 'scratchpad della sessione (barre rovesce)'
+       Input = @{ tool_input = @{ file_path = 'C:\Users\x\AppData\Local\Temp\claude\abc\scratchpad\prova.json'; content = (Fx '{ "{P}": "Zuppa2026!" }') } } }
+    @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 0; What = 'scratchpad della sessione (barre dritte)'
+       Input = @{ tool_input = @{ file_path = 'C:/Users/x/AppData/Local/Temp/claude/abc/scratchpad/prova.ps1'; content = (Fx '${LP} = "Zuppa2026!"') } } }
+    @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 2; What = 'segreto vero: cartella Temp/claude dentro un repo'
+       Input = @{ tool_input = @{ file_path = 'C:/develop/GIT/x/Temp/claude/appsettings.json'; content = (Fx '{ "{P}": "Zuppa2026!" }') } } }
 
     # Commit in un repo diverso da Acme.AI, con lo strumento Bash e con PowerShell
     @{ Hook = 'deny-commit-outside-worktree.ps1'; Expected = 2; What = 'commit nella working copy di un altro repo (Bash)'

@@ -501,6 +501,51 @@ function Get-AdoPr {
     }
 }
 
+# I file che una PR cambia (ultima iterazione confrontata con la base della PR), come percorsi relativi alla radice del
+# repo, con '/'. Le cartelle non ci sono; un file cancellato o rinominato si', perche anche quello e toccarlo.
+function Get-AdoFilePr {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Progetto, [Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][int]$PrId)
+    $src = Get-SorgenteRepo -Progetto $Progetto -Repo $Repo
+    if ($src.Tipo -eq 'github') { return @(Get-GhFilePr $src.RepoGh $PrId) }
+    $base = (Get-AdoRepoUrl $Progetto $Repo) + "/pullRequests/$PrId/iterations"
+    $iterazioni = Invoke-Ado -Metodo Get -Url "$base`?api-version=7.1"
+    $ultima = @(@($iterazioni.value) | Where-Object { $_ } | Sort-Object { [int]$_.id }) | Select-Object -Last 1
+    if (-not $ultima) { return @() }
+    $file = [System.Collections.Generic.List[string]]::new()
+    $salta = 0; $pagina = 2000
+    do {
+        $r = Invoke-Ado -Metodo Get -Url "$base/$([int]$ultima.id)/changes?`$compareTo=0&`$top=$pagina&`$skip=$salta&api-version=7.1"
+        $voci = @(@($r.changeEntries) | Where-Object { $_ })
+        foreach ($c in $voci) {
+            $item = Get-CampoAdo $c 'item'
+            if (-not $item -or (Get-CampoAdo $item 'isFolder') -eq $true) { continue }
+            foreach ($p in @((Get-CampoAdo $item 'path'), (Get-CampoAdo $c 'originalPath'))) {
+                if ($p) { $file.Add(([string]$p).TrimStart('/')) }
+            }
+        }
+        $salta += $voci.Count
+    } while ($voci.Count -ge $pagina)
+    @($file | Select-Object -Unique)
+}
+
+# Il contenuto di un file del repo sulla punta di un ramo, come testo; null se il file non c'e.
+function Get-AdoFileRepo {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Progetto, [Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][string]$Percorso,
+        [string]$Ramo = 'develop')
+    $src = Get-SorgenteRepo -Progetto $Progetto -Repo $Repo
+    if ($src.Tipo -eq 'github') {
+        try { return Get-GhFile $src.RepoGh $Percorso $Ramo }
+        catch { if ("$_" -match '\b404\b') { return $null }; throw }
+    }
+    $url = (Get-AdoRepoUrl $Progetto $Repo) + "/items?path=$([uri]::EscapeDataString('/' + $Percorso.TrimStart('/')))" +
+        "&versionDescriptor.version=$([uri]::EscapeDataString($Ramo))&versionDescriptor.versionType=branch&includeContent=true&`$format=json&api-version=7.1"
+    try { $r = Invoke-Ado -Metodo Get -Url $url }
+    catch { if ("$_" -match '\b404\b|TF401174') { return $null }; throw }
+    [string](Get-CampoAdo $r 'content')
+}
+
 function New-AdoPr {
     [CmdletBinding()]
     param(
@@ -1138,6 +1183,13 @@ function Get-FaseRun($Record) {
             }) | Select-Object -First 1
         if ($attesa) { return @{ Approvazione = $false; Attende = 'agente'; Fase = [string](Get-CampoAdo $attesa 'name'); Lavoratori = $lav } }
     }
+    # un run mandato su Forgejo dal relay (PipelinesLocalWorkers) e in attesa di un posto sul runner: il job agentless e in
+    # corso, ma il lavoro e in coda; il relay scrive la posizione nel nome del job ("Forgejo: in coda, 3" e il simbolo di grado)
+    $fj = @($Record | Where-Object { (& $inCorso $_ 'Job') -and "$(Get-CampoAdo $_ 'name')" -match '^Forgejo: in coda(?:, (\d+)°)?$' }) | Select-Object -First 1
+    if ($fj) {
+        $pos = if ("$(Get-CampoAdo $fj 'name')" -match '(\d+)°') { [int]$Matches[1] } else { $null }
+        return @{ Approvazione = $false; Attende = 'forgejo'; Fase = [string](Get-CampoAdo $fj 'name'); Posizione = $pos; Lavoratori = $lav }
+    }
     # lo stage "__default" e quello implicito delle pipeline senza stage: non dice niente, si mostra il job
     $stage = @($Record | Where-Object { (& $inCorso $_ 'Stage') -and "$(Get-CampoAdo $_ 'name')" -notlike '__*' }) | Select-Object -First 1
     $job = if (-not $stage) { @($Record | Where-Object { & $inCorso $_ 'Job' }) | Select-Object -First 1 } else { $null }
@@ -1155,6 +1207,14 @@ function Get-AgenteDaLavoratori([string[]]$Nomi) {
     $tipo = if ($cloud.Count -eq $n.Count) { 'cloud' } elseif ($cloud.Count -eq 0) { 'interno' } else { 'misto' }
     $nomi = @($n | Where-Object { $_ -notin $cloud }) + @(if ($cloud.Count) { 'Microsoft-hosted' })
     @{ Agente = $tipo; Nome = ($nomi -join ', ') }
+}
+
+# Un run validato o costruito su Forgejo (sistema PipelinesLocalWorkers): il job e' agentless e resta in attesa, quindi non ha
+# agenti; il relay mette alla run il tag forgejo-<runner>, con il runner che la esegue (dev-<nome.cognome> o condiviso).
+function Get-AgenteDaTag([string[]]$Tag) {
+    $t = @($Tag | Where-Object { $_ -like 'forgejo-*' } | Select-Object -First 1)
+    if ($t.Count -eq 0) { return @{ Agente = ''; Nome = '' } }
+    @{ Agente = 'forgejo'; Nome = $t[0].Substring('forgejo-'.Length) }
 }
 
 # L'agente abituale di una pipeline, per i run che non hanno ancora (o non si legge) la timeline: quello dell'ultimo run concluso
@@ -1262,6 +1322,8 @@ function Get-AdoBuildPipeline {
         $comp = @(if ($tp) { $tp.PSObject.Properties | Where-Object { $_.Name -like 'deploy*' -and "$($_.Value)" -eq 'true' } | ForEach-Object { $_.Name } })
         # dove gira: dagli agenti dei job (solo per i run di cui si legge la timeline); gli altri li completa l'agente abituale
         $ag = Get-AgenteDaLavoratori @($lavoratori)
+        $fj = Get-AgenteDaTag @(Get-CampoAdo $b 'tags')
+        if ($fj.Agente) { $ag = $fj }
         $inizio = if ($stato -eq 'inCoda') { Get-CampoAdo $b 'queueTime' } else { Get-CampoAdo $b 'startTime' }
         if (-not $inizio) { $inizio = Get-CampoAdo $b 'queueTime' }
         [pscustomobject]@{
@@ -1305,6 +1367,8 @@ function Get-AdoBuildPipeline {
             $f = @{ Approvazione = $false; Fase = $null; Lavoratori = @() }
             try { $f = Get-FaseRun @((Invoke-Ado -Metodo Get -Url "$base/$([int]$b.id)/timeline?api-version=7.1").records) } catch { }
             $attivi.Add((& $nuovo $b $p $(if ($f.Approvazione) { 'inAttesa' } elseif ($f['Attende']) { 'inCoda' } else { 'inCorso' }) $f.Fase $f.Lavoratori $false ([string]$f['Attende'])))
+            # in coda su Forgejo: la posizione la dice il relay, non le richieste dei pool ADO
+            if ($f['Posizione']) { $attivi[$attivi.Count - 1] | Add-Member PosizioneCoda $f.Posizione -Force; $attivi[$attivi.Count - 1] | Add-Member PoolCoda 'Forgejo' -Force }
         }
         foreach ($b in $chiusi) { $falliti.Add((& $nuovo $b $p 'concluso' $null)) }
     }
@@ -1341,6 +1405,6 @@ function Get-AdoBuildPipeline {
     }
 }
 
-Export-ModuleMember -Function Get-AdoUltimoRunRiuscito, Test-AdoCommitContenuto, Get-SorgenteRepo, Find-RepoDaGitHub, Add-AdoLinkCard, Get-AdoMotivoFallimento, Start-AdoRilancioRun, Get-AdoUltimoRun, Get-AdoAgentiPool, Get-AdoBuildPipeline, Get-AdoLimiteTestoPr, Set-AdoTitoloPr, Get-AdoDescrizionePr, Set-AdoDescrizionePr, Start-AdoRivalutazione, Get-AdoPrCollegata, Get-AdoErroriBuild, Get-AdoCampiConsumi, Get-AdoUrlCard, New-AdoCard, Get-AdoCardAttive, Get-AdoCard, Set-AdoCard, Get-AdoStoriaStato, Get-AdoCommenti,
+Export-ModuleMember -Function Get-AdoFilePr, Get-AdoFileRepo, Get-AdoUltimoRunRiuscito, Test-AdoCommitContenuto, Get-SorgenteRepo, Find-RepoDaGitHub, Add-AdoLinkCard, Get-AdoMotivoFallimento, Start-AdoRilancioRun, Get-AdoUltimoRun, Get-AdoAgentiPool, Get-AdoBuildPipeline, Get-AdoLimiteTestoPr, Set-AdoTitoloPr, Get-AdoDescrizionePr, Set-AdoDescrizionePr, Start-AdoRivalutazione, Get-AdoPrCollegata, Get-AdoErroriBuild, Get-AdoCampiConsumi, Get-AdoUrlCard, New-AdoCard, Get-AdoCardAttive, Get-AdoCard, Set-AdoCard, Get-AdoStoriaStato, Get-AdoCommenti,
     Add-AdoCommento, Get-AdoPr, Get-AdoPrDelRamo, New-AdoPr, Complete-AdoPr, Start-AdoDeployTest, Get-AdoParametriDeploy, Get-AdoRamoCard, Get-AdoRun, Get-AdoUrlBuild, Get-AdoUrlPr, Get-AdoUtenteCorrente, Get-AdoUrlOrganizzazione,
     New-AdoTask, Get-AdoTaskFigli, Get-AdoCardPredecessori, Set-AdoTaskStato, Get-AdoFeature, Get-AdoFigliFeature, Set-AdoStatoFeature, Get-AdoFeatureAperte, Set-AdoRank

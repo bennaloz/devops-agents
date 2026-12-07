@@ -20,7 +20,7 @@
     this.colleghi = []; this.openSpace = [];
     this.agenti = []; this.inAttesa = []; this.drops = []; this.fatte = opz.fatte || {}; this.occ = {}; this.chat = [];
     this.usoCaffe = false; this.usoGioco = false;
-    this.robot = nuovoRobot(this); this.gatto = nuovoGatto(this);
+    this.robot = nuovoRobot(this); this.gatto = nuovoGatto(this, M.gatto); this.gatto2 = nuovoGatto(this, M.gatto2);
   }
   U.Gioco = Gioco;
 
@@ -336,6 +336,7 @@
       colleghi: G.colleghi.filter(function (k) { return k.modo !== 'esce'; }).map(function (k) { return { chiave: k.chiave, posto: k.posto, x: k.x, y: k.y, dir: k.dir, seduto: !!k.seduto }; }),
       osPersone: U.OS ? U.OS.salva(G) : [],
       robot: { x: G.robot.x, y: G.robot.y }, gatto: { x: G.gatto.x, y: G.gatto.y, stato: G.gatto.stato, dir: G.gatto.dir },
+      gatto2: { x: G.gatto2.x, y: G.gatto2.y, stato: G.gatto2.stato, dir: G.gatto2.dir },
       drops: G.drops.map(function (d) { return { scrivania: d.scrivania, id: d.id, verso: d.verso, resto: d.fino - G.t }; })
     };
   };
@@ -343,7 +344,10 @@
     var s = G.salvato;
     G.t = s.t + Math.max(0, (Date.now() - s.quando) / 1000);
     G.robot.x = s.robot.x; G.robot.y = s.robot.y;
-    G.gatto.x = s.gatto.x; G.gatto.y = s.gatto.y; G.gatto.dir = s.gatto.dir || 'l'; G.gatto.stato = s.gatto.stato === 'cammina' ? 'siede' : s.gatto.stato;
+    [[G.gatto, s.gatto], [G.gatto2, s.gatto2]].forEach(function (p) {
+      var g = p[0], v = p[1]; if (!v) return;   // un salvataggio di prima ha un gatto solo
+      g.x = v.x; g.y = v.y; g.dir = v.dir || 'l'; g.stato = v.stato === 'cammina' ? 'siede' : v.stato;
+    });
     G.drops = s.drops.filter(function (d) { return d.resto > 0; }).map(function (d) { return { scrivania: d.scrivania, id: d.id, verso: d.verso, fino: G.t + d.resto }; });
   }
   function salvatoDi(G, ruolo) {
@@ -415,7 +419,8 @@
   }
 
   // ---- il gatto -------------------------------------------------------------------------------------------------------------------
-  function nuovoGatto(G) { return { x: M.gatto.x, y: M.gatto.y, dir: 'l', stato: 'siede', cammina: false, tPasso: 0, passo: 0, percorso: [], slide: null, t: 0, timer: 2 + G.rnd() * 4 }; }
+  // I gatti di casa sono due, ognuno per conto suo: girano, si siedono, dormono.
+  function nuovoGatto(G, da) { return { x: da.x, y: da.y, dir: 'l', stato: 'siede', cammina: false, tPasso: 0, passo: 0, percorso: [], slide: null, t: 0, timer: 2 + G.rnd() * 4 }; }
   function passoGatto(G, g, dt) {
     g.t += dt;
     if (g.stato === 'cammina') {
@@ -473,6 +478,7 @@
     if (U.OS) U.OS.passo(G, dt);
     passoRobot(G, G.robot, dt);
     passoGatto(G, G.gatto, dt);
+    passoGatto(G, G.gatto2, dt);
   };
 
   // Chi aveva chiesto meno movimento sceglie di vederlo: i personaggi ripartono da dove stanno.

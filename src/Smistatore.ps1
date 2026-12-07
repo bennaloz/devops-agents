@@ -454,7 +454,7 @@ function Invoke-Azione($Cfg, $K, $Az) {
             if ($Az.Stato -eq 'daUnire') { $sc['giriCollaudo'] = 0 }
             # due card che vorrebbero entrare nello stesso giro in uno stato a posto singolo: la seconda deve vedere la prima
             $card.Stato = $nome
-            if ($Az.Stato -eq 'inSviluppo') { Add-AInTabella $K.Contesto.InSviluppoPerRepo $voce.repo $card.Id }
+            if ($Az.Stato -eq 'inSviluppo') { Add-AInTabella $K.Contesto.InSviluppoPerRepo (Get-ChiavePostoSviluppo $voce $K.Contesto.Limiti) $card.Id }
             if ($Az.Stato -in (Get-StatiInTest)) { Add-CardAlContestoTest $K.Contesto $voce $card.Id }
             # D59: l'ambiente di collaudo e pronto (la card esce da Deploying to test per il collaudo): gli URL e dove stanno gli utenti di prova
             if ($prima -eq 'inDeployTest' -and $Az.Stato -in 'inCollaudo', 'inProvaUmana' -and $sc['collaudoProgetto']) {

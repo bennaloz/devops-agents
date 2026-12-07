@@ -49,6 +49,7 @@
   M.ingressoOpenSpace = { ax: 14, ay: 167, x: 14, y: 167, dir: 'r' };
   M.stazione = { ax: 18, ay: 151, x: 18, y: 151, dir: 'd' };   // dove riposa lo smistatore
   M.gatto = { x: 170, y: 190 };
+  M.gatto2 = { x: 112, y: 160 };   // il secondo gatto, grigio tigrato
 
   // La griglia: true dove non si passa.
   var blocco = new Array(GW * GH);

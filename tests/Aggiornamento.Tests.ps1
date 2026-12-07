@@ -60,8 +60,8 @@ BeforeAll {
     $script:CfgSup = [pscustomobject]@{ minutiControlloAggiornamenti = 30; oreAttesaAggiornamento = 6 }
     $script:Ora = [datetime]::new(2026, 11, 25, 10, 0, 0, [DateTimeKind]::Utc)
     # Un giro con i tre canali di uscita raccolti in variabili.
-    function Invoke-Giro($S, [datetime]$Adesso = $script:Ora, [switch]$WhatIf) {
-        Invoke-AggiornamentoSuite -Radice $S.Copia -CartellaDati $S.Dati -ConfigSupervisore $script:CfgSup -Adesso $Adesso -WhatIf:$WhatIf `
+    function Invoke-Giro($S, [datetime]$Adesso = $script:Ora, [switch]$DryRun) {
+        Invoke-AggiornamentoSuite -Radice $S.Copia -CartellaDati $S.Dati -ConfigSupervisore $script:CfgSup -Adesso $Adesso -DryRun:$DryRun `
             -Log { param($Livello, $Messaggio) $script:Registro += "$Livello $Messaggio" } -Prova { param($Messaggio) $script:Provato += $Messaggio } `
             -Invia { param($Tipo, $Dati) $script:Inviati += , @($Tipo, $Dati) }
     }
@@ -935,7 +935,7 @@ Describe 'Invoke-AggiornamentoSuite su repo git temporanei (D53)' {
         }
     }
 
-    Context '-WhatIf non scrive niente (D53, punto 4 e il modello del supervisore)' {
+    Context '-DryRun non scrive niente (D53, punto 4 e il modello del supervisore)' {
         It 'dice cosa farebbe e lascia stato, copia, refs di git, attivita e richiesta come erano' {
             Invoke-Giro $script:S | Out-Null
             Add-CommitOrigine $script:S 'Merged PR 2201: Nuova' | Out-Null
@@ -944,7 +944,7 @@ Describe 'Invoke-AggiornamentoSuite su repo git temporanei (D53)' {
             $hashStato = (Get-FileHash "$($script:S.Dati)/aggiornamento.json").Hash
             $refs = Invoke-G $script:S.Copia 'for-each-ref'
             $script:Provato = @()
-            $r = Invoke-Giro $script:S $script:Ora.AddMinutes(1) -WhatIf
+            $r = Invoke-Giro $script:S $script:Ora.AddMinutes(1) -DryRun
             ($script:Provato -join "`n") | Should -Match 'avanzerei main da'
             Invoke-G $script:S.Copia 'rev-parse', 'HEAD' | Should -Be $script:S.Base0
             (Get-FileHash "$($script:S.Dati)/aggiornamento.json").Hash | Should -Be $hashStato
@@ -957,7 +957,7 @@ Describe 'Invoke-AggiornamentoSuite su repo git temporanei (D53)' {
         It 'il controllo con fetch dovuto si dice e non si fa: i refs di origine non cambiano' {
             Add-CommitOrigine $script:S 'Merged PR 2202: Nuova' | Out-Null
             $refs = Invoke-G $script:S.Copia 'for-each-ref'
-            Invoke-Giro $script:S -WhatIf | Out-Null
+            Invoke-Giro $script:S -DryRun | Out-Null
             ($script:Provato -join "`n") | Should -Match 'git fetch origin'
             Invoke-G $script:S.Copia 'for-each-ref' | Should -Be $refs
             Test-Path "$($script:S.Dati)/aggiornamento.json" | Should -BeFalse

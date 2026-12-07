@@ -199,11 +199,11 @@ Describe 'Vista: cosa fanno gli agenti' {
             $out | Should -Match '#6 .*in coda, posto occupato \(sessioni attive 1/1: card 9\)'
         }
 
-        It 'limite per repo: dice quale card e gia in sviluppo' {
+        It 'limite per componente (D62, area con il recinto): dice quale card e gia in sviluppo' {
             $global:Mondo.Cards = @((New-FintaCard 8 'inSviluppo'), (New-FintaCard 6 'pronto'))
             $global:Mondo.Storia['8'] = New-FintaStoria 'inSviluppo'; $global:Mondo.Storia['6'] = New-FintaStoria 'pronto'
             $out = Invoke-Vista $script:Dati
-            $out | Should -Match '#6 .*in coda, un altra card e in sviluppo su Acme\.AI \(1/1: card 8\)'
+            $out | Should -Match '#6 .*in coda, un altra card e in sviluppo su Acme\.AI/stime \(1/1: card 8\)'
         }
 
         It 'una card che puo partire e pronta al prossimo giro' {
@@ -2631,5 +2631,18 @@ Describe 'Il riquadro Suite nella pagina, con i comandi (D53, punto 8)' {
     It 'senza versione disponibile dice che si e all ultima' {
         $s = New-DatiSuite; $s.Disponibile = $null
         (New-PaginaVista (New-ModelloSuite $s) 10 'tok') | Should -Match 'Disponibile: <b>nessuna: sei all&#39;ultima versione</b>'
+    }
+}
+
+Describe 'Vista: etichetta di dove gira un run' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '../src/VistaHtml.psm1') -Global -Force }
+
+    It 'un run su un runner Forgejo mostra worker FJ, con il runner nel tooltip' {
+        InModuleScope VistaHtml {
+            $h = Format-AgenteBuild ([pscustomobject]@{ Agente = 'forgejo'; Pool = 'dev-anna.rossi'; AgenteStimato = $false })
+            $h | Should -Match 'class="agente forgejo"'
+            $h | Should -Match 'title="agente worker FJ: dev-anna\.rossi"'
+            $h | Should -Match '>&#9881; worker FJ</span>'
+        }
     }
 }

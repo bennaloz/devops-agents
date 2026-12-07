@@ -286,6 +286,7 @@ tr.in-attesa td { background: color-mix(in srgb, var(--prova-sfondo) 55%, transp
 .agente { display: inline-block; padding: 1px 9px; border-radius: 10px; border: 1px solid var(--bordo); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--attenuato); }
 .agente.cloud { color: var(--accento); border-color: var(--accento); background: var(--accento-sfondo); }
 .agente.interno { color: var(--rilascia-testo); border-color: var(--rilascia-testo); background: var(--rilascia-sfondo); }
+.agente.forgejo { color: var(--rispondi-testo); border-color: var(--rispondi-testo); background: var(--rispondi-sfondo); }
 .agente.misto { color: var(--rispondi-testo); border-color: var(--rispondi-testo); background: var(--rispondi-sfondo); }
 .agente.stimato { border-style: dashed; opacity: .8; }
 .tipo { display: inline-block; padding: 0 8px; border-radius: 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; background: var(--codice-sfondo); color: var(--attenuato); }
@@ -930,15 +931,17 @@ function Format-ColonnaPipeline($Pipeline) {
     $t.ToString()
 }
 
-# Dove gira il run: un'icona compatta, cloud (pool Microsoft-hosted) o interno (self-hosted); il nome del pool sta nel tooltip.
+# Dove gira il run: un'icona compatta, cloud (pool Microsoft-hosted), interno (self-hosted) o worker FJ (runner Forgejo, dal tag
+# forgejo-<runner> della run); il nome del pool o del runner sta nel tooltip.
 function Format-AgenteBuild($B) {
     $a = if ($B.PSObject.Properties['Agente']) { [string]$B.Agente } else { '' }
-    if ($a -notin 'cloud', 'interno', 'misto') { return '' }
+    if ($a -notin 'cloud', 'interno', 'misto', 'forgejo') { return '' }
     $stima = $B.PSObject.Properties['AgenteStimato'] -and $B.AgenteStimato
     $pool = if ($B.PSObject.Properties['Pool'] -and $B.Pool) { [string]$B.Pool } else { '' }
-    $icona = switch ($a) { 'cloud' { '&#9729;' } 'interno' { '&#8962;' } default { '&#9680;' } }
+    $icona = switch ($a) { 'cloud' { '&#9729;' } 'interno' { '&#8962;' } 'forgejo' { '&#9881;' } default { '&#9680;' } }
+    $testo = if ($a -eq 'forgejo') { 'worker FJ' } else { $a }
     $nota = if ($stima) { ' (stimato: l''ultimo run concluso della pipeline)' } else { '' }
-    "<span class=`"agente $a$(if ($stima) { ' stimato' })`" title=`"agente $a$(if ($pool) { ': ' + (E $pool) })$nota`">$icona $a</span>"
+    "<span class=`"agente $a$(if ($stima) { ' stimato' })`" title=`"agente $testo$(if ($pool) { ': ' + (E $pool) })$nota`">$icona $testo</span>"
 }
 
 # Il nome di chi ha lanciato il run, senza la ragione sociale ("Rossi Mario - Acme S.p.A." -> "Rossi Mario").
@@ -967,11 +970,13 @@ function Format-Tabella([string[]]$Colonne, [string[]]$Righe) {
     '<div class="tabella"><table class="build-tab"><thead><tr>' + (($Colonne | ForEach-Object { "<th>$_</th>" }) -join '') + '</tr></thead><tbody>' + ($Righe -join "`n") + '</tbody></table></div>'
 }
 
-# Un run in coda, con la posizione nel pool quando ADO la da (richieste dei pool di agenti).
+# Un run in coda, con la posizione: nel pool quando ADO la da (richieste dei pool di agenti), nella coda Forgejo quando la
+# scrive il relay.
 function Format-PillolaCoda($B) {
     if ($B.PSObject.Properties['PosizioneCoda'] -and $B.PosizioneCoda) {
-        $pool = if ($B.PSObject.Properties['PoolCoda'] -and $B.PoolCoda) { " del pool $(E $B.PoolCoda)" } else { '' }
-        return "<span class=`"pillola inCoda`" title=`"posizione nella coda$pool (da Azure DevOps)`">in coda &middot; $([int]$B.PosizioneCoda)&deg;</span>"
+        $fonte = if ($B.PSObject.Properties['PoolCoda'] -and $B.PoolCoda -eq 'Forgejo') { ' dei worker Forgejo (dal relay)' }
+                 elseif ($B.PSObject.Properties['PoolCoda'] -and $B.PoolCoda) { " del pool $(E $B.PoolCoda) (da Azure DevOps)" } else { ' (da Azure DevOps)' }
+        return "<span class=`"pillola inCoda`" title=`"posizione nella coda$fonte`">in coda &middot; $([int]$B.PosizioneCoda)&deg;</span>"
     }
     '<span class="pillola inCoda">in coda</span>'
 }

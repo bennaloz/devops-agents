@@ -1,6 +1,7 @@
 {
   "sessioniAttive": 3,
   "cardInSviluppoPerRepo": 1,
+  "postoSviluppoPerComponente": true,
   "cardInTestPerComponente": 1,
   "ambientiCollaudo": 3,
   "giriRevisione": 2,

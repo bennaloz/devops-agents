@@ -303,7 +303,7 @@ function Test-VersioneInstallata([string]$Radice) {
     $g = Invoke-ProcessoFiglio -Script (Join-Path $Radice 'src/Smistatore.ps1') -Argomenti @('-WhatIf') -TimeoutSecondi $script:TimeoutGiroProvaSecondi
     if ($g.Timeout) { return "il giro di prova dello smistatore non e finito entro $($script:TimeoutGiroProvaSecondi) secondi" }
     if ($g.Codice -ne 0) { return "il giro di prova dello smistatore e uscito con codice $($g.Codice): $($g.Uscita)" }
-    # il supervisore della copia nuova: con -WhatIf non scrive niente e non aggiorna (Invoke-AggiornamentoSuite -WhatIf non fa fetch ne avanza)
+    # il supervisore della copia nuova: con -WhatIf non scrive niente e non aggiorna (Invoke-AggiornamentoSuite -DryRun non fa fetch ne avanza)
     $s = Invoke-ProcessoFiglio -Script (Join-Path $Radice 'src/Supervisore.ps1') -Argomenti @('-WhatIf') -TimeoutSecondi $script:TimeoutGiroProvaSecondi
     if ($s.Timeout) { return "il giro di prova del supervisore non e finito entro $($script:TimeoutGiroProvaSecondi) secondi" }
     if ($s.Codice -ne 0) { return "il giro di prova del supervisore e uscito con codice $($s.Codice): $($s.Uscita)" }
@@ -318,14 +318,16 @@ function ConvertTo-VersioneStato($Canale, $Hash, $Data) {
 }
 
 # Un giro: controlla se c'e una versione nuova e, se le regole dicono di si, avanza la copia e verifica. Scrive aggiornamento.json (tranne
-# con -WhatIf, dove dice soltanto cosa farebbe e non scrive niente, nemmeno i refs di git). $Log riceve (livello, messaggio), $Prova (messaggio)
-# per -WhatIf, $Invia (tipo, dati) per Telegram: lo script del supervisore li collega al suo log e ai suoi topic.
+# con -DryRun, dove dice soltanto cosa farebbe e non scrive niente, nemmeno i refs di git). $Log riceve (livello, messaggio), $Prova (messaggio)
+# per -DryRun, $Invia (tipo, dati) per Telegram: lo script del supervisore li collega al suo log e ai suoi topic.
 # Ritorna lo stato scritto (o che si scriverebbe).
+# Il parametro si chiama -DryRun e non -WhatIf: -WhatIf e il nome riservato di SupportsShouldProcess, che cambierebbe anche il
+# comportamento dei cmdlet chiamati qui dentro. Il supervisore gli passa il suo -WhatIf.
 function Invoke-AggiornamentoSuite {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Radice, [Parameter(Mandatory)][string]$CartellaDati, [Parameter(Mandatory)]$ConfigSupervisore,
-        [datetime]$Adesso = [datetime]::UtcNow, [switch]$WhatIf,
+        [datetime]$Adesso = [datetime]::UtcNow, [switch]$DryRun,
         [scriptblock]$Log = { param($Livello, $Messaggio) }, [scriptblock]$Prova = { param($Messaggio) }, [scriptblock]$Invia = { param($Tipo, $Dati) }
     )
     $Adesso = $Adesso.ToUniversalTime()
@@ -341,7 +343,7 @@ function Invoke-AggiornamentoSuite {
     # stesso quello che c'e (un'attesa di sessioni si scioglie al giro dopo, senza rete)
     $ultimoControllo = Get-Campo $stato 'ultimoControllo'; $erroreControllo = Get-Campo $stato 'erroreControllo'
     if (Test-ControlloDovuto $ultimoControllo ([int]$ConfigSupervisore.minutiControlloAggiornamenti) $Adesso $richiesta) {
-        if ($WhatIf) { & $Prova 'aggiornamento: git fetch origin (controllo dovuto)' }
+        if ($DryRun) { & $Prova 'aggiornamento: git fetch origin (controllo dovuto)' }
         else {
             $f = Invoke-Git $Radice 'fetch', 'origin', '--quiet' -ConsentiErrore
             $ultimoControllo = $Adesso.ToString('o')
@@ -414,7 +416,7 @@ function Invoke-AggiornamentoSuite {
     }
 
     if ($passo -and $passo.Azione -eq 'avanza') {
-        if ($WhatIf) {
+        if ($DryRun) {
             $migra = if ($passo.Migra) { ', migrando prima le modifiche locali di ' + (@($passo.File) -join ', ') + ' in impostazioni.json' } else { '' }
             & $Prova "aggiornamento: avanzerei $($loc.Ramo) da $($loc.Testa.Substring(0, 7)) a $($punta.Hash.Substring(0, 7)) (canale $canale)$migra, poi Install-Attrezzi.ps1 e un giro di prova dello smistatore"
         }
@@ -430,13 +432,13 @@ function Invoke-AggiornamentoSuite {
             if ($r.Esito.esito -eq 'aggiornato') { $pr = @() }
         }
     }
-    elseif ($WhatIf -and $passo) {
+    elseif ($DryRun -and $passo) {
         $dettaglio = if ($passo.Esito -eq 'inAttesaSessioni') { " ($($passo.Occupazione.Sessioni) sessioni, $($passo.Occupazione.Processi) processi dello smistatore)" } else { '' }
         & $Prova "aggiornamento: $($passo.Esito)$dettaglio"
     }
 
     # attesa oltre soglia: lo dice la vista (oltreSoglia nell'esito) e Telegram una volta
-    if (-not $WhatIf -and (Get-Campo $esito 'esito') -eq 'inAttesaSessioni' -and (Get-Campo $esito 'oltreSoglia') -and -not $attesaSegnalata) {
+    if (-not $DryRun -and (Get-Campo $esito 'esito') -eq 'inAttesaSessioni' -and (Get-Campo $esito 'oltreSoglia') -and -not $attesaSegnalata) {
         try { & $Invia 'attesa' @{ A = Format-VersioneSuite $disponibile; Ore = [int]$ConfigSupervisore.oreAttesaAggiornamento }; $attesaSegnalata = $true }
         catch { & $Log 'ERRORE' "aggiornamento: avviso dell'attesa non mandato: $($_.Exception.Message)" }
     }
@@ -446,7 +448,7 @@ function Invoke-AggiornamentoSuite {
         ultimoControllo = $ultimoControllo; erroreControllo = $erroreControllo; ultimoEsito = $esito
         scartato = $scartato; attesaSegnalata = $attesaSegnalata; prInArrivo = @($pr)
     }
-    if (-not $WhatIf) {
+    if (-not $DryRun) {
         Save-Stato -Stato $nuovo -Percorso $percorso
         # una richiesta si chiude con un esito, tranne l'attesa delle sessioni: finche aspetta resta, anche con l'automatico spento
         if ($richiesta -and (Get-Campo $esito 'esito') -notin $script:EsitiCheTengonoLaRichiesta) { Remove-Item -LiteralPath $richiestaFile -Force -ErrorAction SilentlyContinue }

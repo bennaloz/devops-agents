@@ -83,7 +83,9 @@
   };
 
   // ---- il disegno ---------------------------------------------------------------------------------------------------------------------
-  var FINESTRE = [{ x: 40, y: 8, w: 56, h: 30 }, { x: 132, y: 8, w: 56, h: 30 }, { x: 224, y: 8, w: 56, h: 30 }];
+  // lo stesso paesaggio dell'ufficio, visto da tre finestre: le montagne proseguono (scosta) e gli alberi non si ripetono
+  var FINESTRE = [{ x: 40, y: 8, w: 56, h: 30, scosta: 0.15, alberi: ['abete'] }, { x: 132, y: 8, w: 56, h: 30, scosta: 0.45, alberi: [] },
+    { x: 224, y: 8, w: 56, h: 30, scosta: 0.75, alberi: ['betulla'] }];
   var sfondo = null;
   function creaSfondo() {
     var cv = document.createElement('canvas'); cv.width = M.W; cv.height = M.H;
@@ -122,7 +124,7 @@
     var data = G.ora, ora = data.getHours() + data.getMinutes() / 60, t = G.t;
     if (!sfondo) sfondo = creaSfondo();
     c.clearRect(0, 0, M.W, M.H);
-    FINESTRE.forEach(function (f) { U.cielo(c, ora, t + f.x, f); });
+    FINESTRE.forEach(function (f) { U.cielo(c, ora, t + f.x, f, G.modello ? G.modello.calendario : null); });
     c.drawImage(sfondo, 0, 0);
     U.testo(c, 'OPEN SPACE', 160 - Math.round(U.larghezzaTesto('OPEN SPACE') / 2), 41, '#5a6478');
     pianta(c, 296, 182, t); pianta(c, 296, 56, t); pianta(c, 14, 182, t);

@@ -9,7 +9,8 @@
       "progettoAdo": "Acme.AI",
       "componente": "stime",
       "pipelineDeploy": 115,
-      "urlTest": "https://srv-app-test:5480"
+      "urlTest": "https://srv-app-test:5480",
+      "recinto": ["stime build-ci.yml", "stime-webapp build-ci.yml", "stime-database build-ci.yml"]
     },
     {
       "area": "DevOps.Agents\\AI\\Ordini",
@@ -18,7 +19,8 @@
       "progettoAdo": "Acme.AI",
       "componente": "ordini",
       "pipelineDeploy": 115,
-      "urlTest": "https://srv-app-test:5501"
+      "urlTest": "https://srv-app-test:5501",
+      "recinto": ["ordini build-ci.yml", "ordini-webapp build-ci.yml", "ordini-database build-ci.yml"]
     },
     {
       "area": "DevOps.Agents\\Workflow\\Forms",
@@ -28,6 +30,27 @@
       "componente": "forms",
       "pipelineDeploy": 58,
       "urlTest": "https://srv-app-test:5552"
+    },
+    {
+      "area": "DevOps.Agents\\AI\\Pipelines",
+      "repo": "Acme.AI",
+      "cartella": "C:/develop/GIT/Acme.AI",
+      "progettoAdo": "Acme.AI",
+      "componente": "pipelines"
+    },
+    {
+      "area": "DevOps.Agents\\Supervisor\\Pipelines",
+      "repo": "Acme.Monitor",
+      "cartella": "C:/develop/GIT/Supervisor/Acme.Monitor",
+      "progettoAdo": "Acme.Monitor",
+      "componente": "pipelines"
+    },
+    {
+      "area": "DevOps.Agents\\Acme.Agenda\\Pipelines",
+      "repo": "Acme.Agenda",
+      "cartella": "C:/develop/GIT/Acme.Agenda",
+      "progettoAdo": "Acme.Monitor",
+      "componente": "pipelines"
     }
   ]
 }

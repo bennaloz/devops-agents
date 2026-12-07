@@ -52,8 +52,19 @@
 
   // ---- i dati ---------------------------------------------------------------------------------------------------------------------
   function valido(m) { return m && typeof m.generata === 'string' && Array.isArray(m.personaggi) && Array.isArray(m.consegne) && m.smistatore && m.quota; }
+  // ?stagione=inverno|primavera|estate|autunno, ?festa=natale|pasqua|nessuna e ?meteo=sereno|nuvoloso|pioggia|temporale|neve|nebbia:
+  // per vedere subito il paesaggio, le decorazioni e il tempo di un'altra stagione o festa, senza aspettare il calendario. Valgono solo per il disegno: il dato vero resta quello del modello.
+  var forzaStagione = (location.search.match(/[?&]stagione=(inverno|primavera|estate|autunno)(&|$)/) || [])[1] || null;
+  var forzaFesta = (location.search.match(/[?&]festa=(natale|pasqua|nessuna)(&|$)/) || [])[1] || null;
+  var forzaMeteo = (location.search.match(/[?&]meteo=(sereno|nuvoloso|pioggia|temporale|neve|nebbia)(&|$)/) || [])[1] || null;
+  function conCalendarioForzato(m) {
+    if (!forzaStagione && !forzaFesta && !forzaMeteo) return m;
+    var cal = m.calendario || {};
+    return Object.assign({}, m, { calendario: { stagione: forzaStagione || cal.stagione, festa: forzaFesta ? (forzaFesta === 'nessuna' ? null : forzaFesta) : cal.festa, meteo: forzaMeteo } });
+  }
   function applica(m) {
     if (esempio) m = Object.assign({}, m, { generata: new Date().toISOString(), esempio: true });
+    m = conCalendarioForzato(m);
     ultimoBuono = new Date(m.generata);
     // nell'esempio una scena puo simulare i dati fermi: l'ora dell'ultimo dato buono e' di qualche minuto fa
     if (esempio) { fermo = fermoSimulato > 0; if (fermo) ultimoBuono = new Date(Date.now() - fermoSimulato * 60000); }

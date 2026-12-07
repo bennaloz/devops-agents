@@ -127,6 +127,17 @@ Describe 'GitHub: chiamate' {
         (Get-GhPr 'acme/web' 'feature/42-x' -AncheCompletate).CommitMerge | Should -BeNullOrEmpty
     }
 
+    It 'Get-GhFilePr: i file della PR pagina per pagina, con il nome di prima dei rinominati, senza doppioni (D62)' {
+        Mock Invoke-RestMethod -ModuleName GitHub {
+            if ($Uri -like '*page=1') { return @(1..100 | ForEach-Object { [pscustomobject]@{ filename = "src/f$_.cs" } }) }
+            @([pscustomobject]@{ filename = 'src/nuovo.cs'; previous_filename = 'src/vecchio.cs' }, [pscustomobject]@{ filename = 'src/f1.cs' })
+        }
+        $f = Get-GhFilePr 'acme/web' 7
+        $f.Count | Should -Be 102
+        $f | Should -Contain 'src/vecchio.cs'
+        Should -Invoke Invoke-RestMethod -ModuleName GitHub -Times 2 -Exactly -ParameterFilter { $Uri -like '*/repos/acme/web/pulls/7/files?per_page=100&page=*' }
+    }
+
     It 'Test-GhCommitContenuto: vero se il deploy e avanti o uguale al commit, falso se e indietro o divergente' {
         Mock Invoke-RestMethod -ModuleName GitHub { [pscustomobject]@{ status = 'ahead' } }
         Test-GhCommitContenuto 'acme/web' 'm1' 'd9' | Should -BeTrue
@@ -238,6 +249,16 @@ Describe 'Ado: il codice di un area su GitHub' {
         $pr.Validazione | Should -Be 'rossa'
         $pr.UrlLog | Should -Be 'https://acme.visualstudio.com/Acme.Web/_build/results?buildId=55'
         Should -Invoke Get-GhPr -ModuleName Ado -Times 1 -Exactly -ParameterFilter { $RepoGh -eq 'acme/web' -and $Ramo -eq 'feature/42-x' }
+    }
+
+    It 'Get-AdoFilePr e Get-AdoFileRepo su un area GitHub chiedono a GitHub; un file che non c e vale null (D62)' {
+        Mock Get-GhFilePr -ModuleName Ado { @('a.cs', 'b.cs') }
+        Mock Get-GhFile -ModuleName Ado { if ($Percorso -eq 'manca.json') { throw 'Chiamata a GitHub fallita: 404 (Not Found)' }; '{ }' }
+        Mock Invoke-RestMethod -ModuleName Ado { throw 'nessuna chiamata ad Azure DevOps' }
+        Get-AdoFilePr -Progetto 'Acme.Web' -Repo 'Acme.Web' -PrId 7 | Should -Be @('a.cs', 'b.cs')
+        Get-AdoFileRepo -Progetto 'Acme.Web' -Repo 'Acme.Web' -Percorso 'build-paths.json' | Should -Be '{ }'
+        Get-AdoFileRepo -Progetto 'Acme.Web' -Repo 'Acme.Web' -Percorso 'manca.json' | Should -BeNullOrEmpty
+        Should -Invoke Get-GhFile -ModuleName Ado -ParameterFilter { $RepoGh -eq 'acme/web' -and $Ramo -eq 'develop' }
     }
 
     It 'Test-AdoCommitContenuto su un area GitHub chiede a GitHub, non ad Azure DevOps (D61)' {

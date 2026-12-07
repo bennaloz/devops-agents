@@ -728,6 +728,27 @@ Describe 'Ado' {
         }
     }
 
+    Context 'Get-AdoFilePr e Get-AdoFileRepo (il recinto)' {
+        It "i file dell'ultima iterazione, senza cartelle, con il percorso di prima dei rinominati" {
+            Mock Invoke-RestMethod -ModuleName Ado {
+                if ($Uri -notlike '*/changes*') { return '{ "value": [ { "id": 1 }, { "id": 3 }, { "id": 2 } ] }' | ConvertFrom-Json }
+                '{ "changeEntries": [ { "item": { "path": "/src/a.cs" } }, { "item": { "path": "/src", "isFolder": true } },
+                    { "item": { "path": "/src/b.cs" }, "originalPath": "/old/b.cs" } ] }' | ConvertFrom-Json
+            }
+            Get-AdoFilePr -Progetto 'P' -Repo 'R' -PrId 9 | Should -Be @('src/a.cs', 'src/b.cs', 'old/b.cs')
+            Should -Invoke Invoke-RestMethod -ModuleName Ado -Times 1 -Exactly -ParameterFilter { $Uri -like '*/pullRequests/9/iterations/3/changes?*compareTo=0*' }
+        }
+
+        It 'il file del repo sul ramo, come testo; null se non c e' {
+            Mock Invoke-RestMethod -ModuleName Ado { '{ "content": "{ \"a\": [] }" }' | ConvertFrom-Json }
+            Get-AdoFileRepo -Progetto 'P' -Repo 'R' -Percorso 'azure-pipelines/build-paths.json' | Should -Be '{ "a": [] }'
+            Should -Invoke Invoke-RestMethod -ModuleName Ado -Times 1 -Exactly -ParameterFilter {
+                $Uri -like '*/items?path=%2Fazure-pipelines%2Fbuild-paths.json*' -and $Uri -like '*versionDescriptor.version=develop*' }
+            Mock Invoke-RestMethod -ModuleName Ado { throw 'Response status code does not indicate success: 404 (Not Found).' }
+            Get-AdoFileRepo -Progetto 'P' -Repo 'R' -Percorso 'x.json' | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'Get-AdoPr' {
         It 'senza PR restituisce null' {
             Mock Invoke-RestMethod -ModuleName Ado { '{ "value": [] }' | ConvertFrom-Json }
@@ -1396,6 +1417,29 @@ Describe 'Get-AdoBuildPipeline: i run di tutti i progetti' {
             $m = Get-AgenteDaLavoratori @('acme-sh-agent', 'Azure Pipelines 1')
             $m.Agente | Should -Be 'misto'; $m.Nome | Should -Be 'acme-sh-agent, Microsoft-hosted'
             (Get-AgenteDaLavoratori @()).Agente | Should -Be ''
+        }
+    }
+
+    It 'un run con il tag forgejo-<runner> gira su un worker Forgejo: il relay lo mette alla run agentless in attesa' {
+        InModuleScope Ado {
+            $f = Get-AgenteDaTag @('altro', 'forgejo-dev-anna.rossi')
+            $f.Agente | Should -Be 'forgejo'; $f.Nome | Should -Be 'dev-anna.rossi'
+            (Get-AgenteDaTag @('forgejo-condiviso')).Nome | Should -Be 'condiviso'
+            (Get-AgenteDaTag @('altro')).Agente | Should -Be ''
+            (Get-AgenteDaTag @()).Agente | Should -Be ''
+        }
+    }
+
+    It 'un run in coda su Forgejo (fase "Forgejo: in coda, N" del relay) e in coda con la posizione, non in corso' {
+        InModuleScope Ado {
+            $grado = [char]0x00B0
+            $rec = @(
+                [pscustomobject]@{ id = 's'; type = 'Stage'; name = '__default'; state = 'inProgress' },
+                [pscustomobject]@{ id = 'j'; parentId = 's'; type = 'Job'; name = "Forgejo: in coda, 3$grado"; state = 'inProgress' })
+            $f = Get-FaseRun $rec
+            $f.Attende | Should -Be 'forgejo'; $f.Posizione | Should -Be 3
+            $rec[1].name = 'Forgejo: in esecuzione'
+            (Get-FaseRun $rec)['Attende'] | Should -BeNullOrEmpty
         }
     }
 

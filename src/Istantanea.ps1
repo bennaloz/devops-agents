@@ -44,7 +44,7 @@ function New-ContestoGiro($Cfg, $Attive, [string]$IdUtente, [string]$PercorsoQuo
         if (-not $v) { continue }
         $k = Get-ChiaveStato $Cfg.Stati $c.Stato
         # D60: una card in pausa non tiene il posto in sviluppo del repo (in Test si: l'ambiente resta occupato dal suo deploy)
-        if ($k -eq 'inSviluppo' -and -not (Test-CardInPausa $c $ctx)) { Add-AInTabella $ctx.InSviluppoPerRepo $v.repo $c.Id }
+        if ($k -eq 'inSviluppo' -and -not (Test-CardInPausa $c $ctx)) { Add-AInTabella $ctx.InSviluppoPerRepo (Get-ChiavePostoSviluppo $v $Cfg.Limiti) $c.Id }
         if ($k -in (Get-StatiInTest)) { Add-CardAlContestoTest $ctx $v $c.Id }
     }
     $ctx
@@ -174,6 +174,22 @@ function Get-ErroriBuildChiusura($Voce, [string]$Chiave, $Pr, $Run, $Sc) {
     $testo
 }
 
+# I file della PR fuori dal recinto del componente (Recinto.psm1): @{ File }, o @{ Errore } se build-paths.json o i file
+# della PR non si leggono, perche un controllo che salta in silenzio vale come se non ci fosse. Null se la voce della mappa
+# non ha il recinto. Le glob si leggono dalla destinazione della PR: sono quelle che valgono dopo il merge.
+function Get-FuoriRecintoPr($Voce, $Pr, $Sc) {
+    $chiavi = @(Get-Campo $Voce 'recinto' | Where-Object { $_ })
+    if ($chiavi.Count -eq 0) { return $null }
+    try {
+        $testo = Get-AdoFileRepo -Progetto $Voce.progettoAdo -Repo $Voce.repo -Percorso 'azure-pipelines/build-paths.json' -Ramo (Get-DestinazioneCard $Sc)
+        if (-not $testo) { return @{ Errore = "azure-pipelines/build-paths.json non c'e su $(Get-DestinazioneCard $Sc)" } }
+        $glob = @(Get-GlobRecinto -BuildPaths $testo -Chiavi $chiavi)
+        $file = @(Get-AdoFilePr -Progetto $Voce.progettoAdo -Repo $Voce.repo -PrId ([int]$Pr.Id))
+        @{ File = @(Get-FileFuoriRecinto -File $file -Glob $glob) }
+    }
+    catch { @{ Errore = "$_" } }
+}
+
 # D61: per una card in Ready to deploy (test) con il suo commit di merge, l'ultimo deploy di develop in Test riuscito e se lo contiene.
 # Solo lettura: il deploy lo lancia Titolare. Null se la card non aspetta un deploy (altro stato, nessuna pipeline, merge non ancora
 # noto) o se Azure DevOps non risponde (la card aspetta il giro dopo).
@@ -219,6 +235,7 @@ function Get-IstantaneaCard($Cfg, $CardAdo, $Voce, $Sc, $Stato, [string]$Percors
     }
     elseif ($Sc['runId']) { $run = Get-AdoRun -Progetto $Voce.progettoAdo -RunId ([int]$Sc['runId']) }
     $erroriBuild = if ($eChiusura) { Get-ErroriBuildChiusura $Voce $chiave $pr $run $Sc } else { $null }
+    $fuoriRecinto = if ($chiave -eq 'inSviluppo' -and $pr -and (Get-Campo $pr 'Validazione') -eq 'verde') { Get-FuoriRecintoPr $Voce $pr $Sc } else { $null }
     # i commenti si scaricano una volta: il deploy li vuole tutti, le decisioni solo quelli dopo ultimoCommento
     $tutti = @(Get-AdoCommenti -Id $CardAdo.Id)
     $dopo = [int]$Sc['ultimoCommento']
@@ -248,6 +265,7 @@ function Get-IstantaneaCard($Cfg, $CardAdo, $Voce, $Sc, $Stato, [string]$Percors
         LimiteUltimaSessione = $limiteUltima
         Funzionalita = $funzionalita
         ErroriBuild = $erroriBuild
+        FuoriRecinto = $fuoriRecinto
     }
 }
 

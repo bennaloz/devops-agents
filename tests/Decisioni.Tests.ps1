@@ -109,6 +109,16 @@ Describe 'Get-Azioni: tabella dei casi' {
                Mod = { param($i, $c) script:Set-Stato $i 'pronto' } }
             @{ N = '9 Ready to develop, un altro dello stesso repo in sviluppo'; Att = @()
                Mod = { param($i, $c) script:Set-Stato $i 'pronto'; $c.InSviluppoPerRepo = @{ 'Acme.AI' = @(100, 200) } } }
+            # D62: con il recinto il posto e del componente; postoSviluppoPerComponente e vero in config/limiti.json
+            @{ N = '9b Ready to develop con il recinto, un altro componente dello stesso repo in sviluppo: parte'
+               Att = @(@{ Tipo = 'CreaWorktree' }, @{ Tipo = 'SpostaCard'; Stato = 'inSviluppo' }, @{ Tipo = 'LanciaSessione'; Ruolo = 'dev' })
+               Mod = { param($i, $c) script:Set-Stato $i 'pronto'; $i.StatoCard.cartella = $null
+                   $i.Voce | Add-Member recinto @('stime build-ci.yml')
+                   $c.InSviluppoPerRepo = @{ 'Acme.AI/ordini' = @(200) } } }
+            @{ N = '9c Ready to develop con il recinto, lo stesso componente in sviluppo: aspetta'; Att = @()
+               Mod = { param($i, $c) script:Set-Stato $i 'pronto'
+                   $i.Voce | Add-Member recinto @('stime build-ci.yml')
+                   $c.InSviluppoPerRepo = @{ 'Acme.AI/stime' = @(200) } } }
             # i conflitti li risolve dev e li racconta sulla card; una scelta che non sa fare diventa un bivio per responsabile
             @{ N = '10c dev fatto, PR con conflitti verso develop: dev li risolve'; Att = @(@{ Tipo = 'LanciaSessione'; Ruolo = 'dev'; Motivo = 'conflitti' })
                Mod = { param($i, $c) script:Set-Stato $i 'inSviluppo'; script:Set-Sessione $i 'dev' 'fatto'
@@ -175,6 +185,19 @@ Describe 'Get-Azioni: tabella dei casi' {
                    script:Set-Stato $i 'inSviluppo'; script:Set-Sessione $i 'dev' 'rilancia'; $i.StatoCard.ultimaSessione['dev'].motivo = 'rossa'
                    $i.Pr = [pscustomobject]@{ Id = 3; Stato = 'active'; Validazione = 'verde'; BuildId = 60; UrlLog = $null }
                    $i.StatoCard.rossaGestita = 55; $i.StatoCard.rilanci = 1; $i.StatoCard.rilancioDi = 's-dev' } }
+            @{ N = '12d2 PR verde con file fuori dal recinto: il reviewer li riceve'
+               Att = @(@{ Tipo = 'SpostaCard'; Stato = 'inRevisione' },
+                   @{ Tipo = 'LanciaSessione'; Ruolo = 'reviewer'; Allegato = "La PR tocca 1 file fuori dal recinto del componente stime (le glob in azure-pipelines/build-paths.json):`n- src/Altro/x.cs`n`nUn file fuori recinto e un rilievo, a meno che la card o la PR non dicano perche serve e chi ne risponde." })
+               Mod = { param($i, $c)
+                   script:Set-Stato $i 'inSviluppo'; script:Set-Sessione $i 'dev' 'fatto'
+                   $i.Pr = [pscustomobject]@{ Id = 3; Stato = 'active'; Validazione = 'verde'; BuildId = 60; UrlLog = $null }
+                   $i.FuoriRecinto = @{ File = @('src/Altro/x.cs') } } }
+            @{ N = '12d3 PR verde, recinto rispettato: il reviewer parte senza allegato'
+               Att = @(@{ Tipo = 'SpostaCard'; Stato = 'inRevisione' }, @{ Tipo = 'LanciaSessione'; Ruolo = 'reviewer'; Allegato = $null })
+               Mod = { param($i, $c)
+                   script:Set-Stato $i 'inSviluppo'; script:Set-Sessione $i 'dev' 'fatto'
+                   $i.Pr = [pscustomobject]@{ Id = 3; Stato = 'active'; Validazione = 'verde'; BuildId = 60; UrlLog = $null }
+                   $i.FuoriRecinto = @{ File = @() } } }
             @{ N = '12e rilancio gia fatto, rossa di nuovo: riparte dev con la rossa'; Att = @(@{ Tipo = 'LanciaSessione'; Ruolo = 'dev'; Motivo = 'rossa' })
                Mod = { param($i, $c)
                    script:Set-Stato $i 'inSviluppo'; script:Set-Sessione $i 'dev' 'rilancia'; $i.StatoCard.ultimaSessione['dev'].motivo = 'rossa'

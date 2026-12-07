@@ -250,3 +250,46 @@ Describe 'Get-ModelloUfficio' {
         (Modello -Smistatore @{ InGiro = $null; Ultimo = 'x'; Prossimo = 'y' }).smistatore.inGiro | Should -BeNullOrEmpty
     }
 }
+
+# Il paesaggio fuori dalla finestra e le decorazioni seguono il calendario: e un dato (lo si vede e puo essere sbagliato), quindi si prova.
+Describe 'Get-StagioneUfficio' {
+    BeforeAll { function G([string]$Data) { Get-StagioneUfficio -Data ([datetime]::ParseExact($Data, 'yyyy-MM-dd', $null)) } }
+
+    It 'la stagione e quella meteorologica: dicembre-febbraio inverno, marzo-maggio primavera, giugno-agosto estate, settembre-novembre autunno' -ForEach @(
+        @{ D = '2026-12-01'; S = 'inverno' }, @{ D = '2027-02-28'; S = 'inverno' }, @{ D = '2027-03-01'; S = 'primavera' }, @{ D = '2027-05-31'; S = 'primavera' }
+        @{ D = '2027-06-01'; S = 'estate' }, @{ D = '2027-08-31'; S = 'estate' }, @{ D = '2027-09-01'; S = 'autunno' }, @{ D = '2026-11-30'; S = 'autunno' }
+    ) {
+        (G $D).stagione | Should -Be $S
+    }
+
+    It 'Natale va dal 1 dicembre al 15 gennaio compresi' -ForEach @(
+        @{ D = '2026-11-30'; F = $null }, @{ D = '2026-12-01'; F = 'natale' }, @{ D = '2026-12-25'; F = 'natale' }, @{ D = '2027-01-15'; F = 'natale' }, @{ D = '2027-01-16'; F = $null }
+    ) {
+        (G $D).festa | Should -Be $F
+    }
+
+    It 'la Pasqua e quella del calendario gregoriano' -ForEach @(
+        @{ A = 2008; P = '2008-03-23' }, @{ A = 2024; P = '2024-03-31' }, @{ A = 2025; P = '2025-04-20' }, @{ A = 2026; P = '2026-04-05' }
+        @{ A = 2027; P = '2027-03-28' }, @{ A = 2038; P = '2038-04-25' }, @{ A = 2285; P = '2285-03-22' }
+    ) {
+        (Get-PasquaUfficio -Anno $A).ToString('yyyy-MM-dd') | Should -Be $P
+    }
+
+    It 'la festa di Pasqua va dalla domenica delle Palme a Pasquetta compresi' -ForEach @(
+        @{ D = '2027-03-20'; F = $null }, @{ D = '2027-03-21'; F = 'pasqua' }, @{ D = '2027-03-28'; F = 'pasqua' }, @{ D = '2027-03-29'; F = 'pasqua' }, @{ D = '2027-03-30'; F = $null }
+    ) {
+        (G $D).festa | Should -Be $F
+    }
+
+    It 'conta il giorno e non l ora: l ultimo minuto del 15 gennaio e ancora Natale' {
+        (Get-StagioneUfficio -Data ([datetime]'2027-01-15T23:59:00')).festa | Should -Be 'natale'
+    }
+
+    It 'il modello porta stagione e festa del giorno di Adesso, in ora locale' {
+        $m = Modello
+        $atteso = Get-StagioneUfficio -Data $script:Adesso.ToLocalTime()
+        $m.calendario.stagione | Should -Be $atteso.stagione
+        $m.calendario.stagione | Should -Be 'autunno'
+        $m.calendario.festa | Should -BeNullOrEmpty
+    }
+}

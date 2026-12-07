@@ -65,6 +65,7 @@
     (G.colleghi || []).forEach(function (k) { if (!k.nascosto) lista.push({ y: k.y, f: function () { agente(c, G, k); } }); });
     lista.push({ y: G.robot.y, f: function () { robot(c, G, G.robot); } });
     lista.push({ y: G.gatto.y, f: function () { U.gatto(c, { x: G.gatto.x, y: G.gatto.y, stato: G.gatto.stato, dir: G.gatto.dir, t: G.gatto.t }); } });
+    lista.push({ y: G.gatto2.y, f: function () { U.gatto(c, { x: G.gatto2.x, y: G.gatto2.y, stato: G.gatto2.stato, dir: G.gatto2.dir, t: G.gatto2.t, col: '#8f949e', scuro: '#4a4f5a' }); } });
     lista.push({ y: 102, f: function () { titolare(c, G); } });
     lista.sort(function (a, b) { return a.y - b.y; });
     lista.forEach(function (e) { e.f(); });

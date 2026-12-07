@@ -229,6 +229,19 @@ function Get-GhFile([string]$RepoGh, [string]$Percorso, [string]$Ramo) {
     [string](Invoke-Gh -Metodo Get -Percorso "$(Get-GhBaseRepo $RepoGh)/contents/$($p)?ref=$([uri]::EscapeDataString($Ramo))" -Accept 'application/vnd.github.raw+json')
 }
 
+# D62: i file toccati da una PR (anche il nome di prima di un rinominato), per il controllo del recinto. Una pagina da 100
+# alla volta: GitHub ne restituisce al massimo 3000.
+function Get-GhFilePr([string]$RepoGh, [int]$Id) {
+    $file = [System.Collections.Generic.List[string]]::new()
+    $pagina = 1
+    do {
+        $voci = @(@(Invoke-Gh -Metodo Get -Percorso "$(Get-GhBaseRepo $RepoGh)/pulls/$Id/files?per_page=100&page=$pagina") | Where-Object { $_ })
+        foreach ($v in $voci) { foreach ($p in @((Get-Campo $v 'filename'), (Get-Campo $v 'previous_filename'))) { if ($p) { $file.Add([string]$p) } } }
+        $pagina++
+    } while ($voci.Count -ge 100)
+    @($file | Select-Object -Unique)
+}
+
 # D61: vero se Commit e contenuto in In (e un suo antenato, o e lui): il confronto di GitHub fra i due dice ahead o identical.
 function Test-GhCommitContenuto([string]$RepoGh, [string]$Commit, [string]$In) {
     if ($Commit -ieq $In) { return $true }
@@ -247,4 +260,4 @@ function ConvertFrom-GhUrlPr([string]$Url) {
 
 Export-ModuleMember -Function Get-PercorsoFilePatGitHub, Get-GhIntestazione, Invoke-Gh, ConvertTo-StatoPrGh, Get-GhPrDelRamo, Get-EsitoControlloGh,
     Get-OrigineControlloGh, Get-GhControlli, Get-GhPr, New-GhPr, Get-GhPrSingola, Get-GhDescrizionePr, Set-GhPr, Complete-GhPr, Start-GhRivalutazione,
-    Get-GhRami, Get-GhFile, Get-GhUrlPr, ConvertFrom-GhUrlPr, Test-GhCommitContenuto
+    Get-GhRami, Get-GhFile, Get-GhUrlPr, ConvertFrom-GhUrlPr, Test-GhCommitContenuto, Get-GhFilePr

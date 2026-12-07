@@ -1374,3 +1374,28 @@ Ogni voce dice cosa si è deciso, chi e quando, perché, l'alternativa scartata 
 - Dove: `config/stati.json`, `src/Decisioni.psm1` (`Get-AzioniDaDeployTest`), `src/Istantanea.ps1` (`Get-DeployDevelop`),
   `src/Ado.psm1` (`Get-AdoUltimoRunRiuscito`, `Test-AdoCommitContenuto`), `src/GitHub.psm1` (`Test-GhCommitContenuto`), `src/Supervisione.psm1`, la vista; lo stato nel processo
   della board di Azure DevOps.
+
+**D62. Il recinto si controlla sui file della PR, il lavoro si misura per card, il grafo degli stati è un dato verificato; con il recinto il posto in sviluppo è del componente.**
+- Chi e quando: Titolare, 2026-11-27, dopo un confronto fra due sessioni su harness, loop e grafo del sistema. Il disegno
+  dei cicli c'era, la misura no: senza un prima e un dopo non si vede se una lezione o un cambio di modello aiuta.
+- Riepilogo: `src/riepilogo.ps1` legge i due registri della cartella dati e dà, per card, sessioni per ruolo, token, minuti,
+  revisione al primo colpo, giri di revisione, collaudi respinti, on-hold e i loro motivi; per settimana le medie. Solo
+  letture, nessuna scrittura su Azure DevOps. Va guardato prima e dopo ogni cambio di modello, di brief o di controllo.
+- Recinto: le voci della mappa con `recinto` (le voci di `azure-pipelines/build-paths.json` del componente) hanno il
+  controllo. Con la PR verde In development lo smistatore legge i file della PR e le glob dalla destinazione della PR, e
+  passa al reviewer quelli fuori recinto (o il motivo per cui il controllo non si è fatto) nel file del lancio. Il
+  reviewer giudica: un file fuori è un rilievo, salvo un motivo scritto. Non è un blocco a macchina perche le glob del
+  gateway sono larghe e alcune eccezioni sono giuste; e non è un hook perche un hook su Write/Edit non vede le scritture
+  fatte dalla shell e non sa di quale componente è la card.
+- Grafo: `config/grafo.json` elenca ogni passaggio fra stati con chi lo fa (smistatore, un ruolo, una persona).
+  `tests/Grafo.Tests.ps1` verifica che `src/Decisioni.psm1` faccia solo i passaggi dello smistatore e che ognuno abbia
+  il suo codice, che le transizioni di `config/ruoli.json` siano quelle del grafo, che ogni stato si raggiunga e che da
+  ogni stato si arrivi a Closed senza la rimozione. Il grafo non guida il codice: portare le decisioni in un dato vorrebbe
+  riscrivere `Decisioni.psm1`, e il guadagno non vale il rischio. Un passaggio nuovo si scrive prima nel grafo.
+- Posto in sviluppo: con `postoSviluppoPerComponente` in `config/limiti.json` e il recinto nella voce, `cardInSviluppoPerRepo`
+  si conta per componente (`Get-ChiavePostoSviluppo`). Senza recinto resta per repo. Due card su componenti diversi possono
+  toccare gli stessi file comuni (`Common`, `base-settings`): i conflitti li risolve dev come sempre. Per tornare a un posto
+  per repo basta mettere il valore a `false`.
+- Dove: `src/Riepilogo.psm1`, `src/riepilogo.ps1`, `src/Recinto.psm1`, `src/Ado.psm1` (`Get-AdoFilePr`, `Get-AdoFileRepo`),
+  `src/Istantanea.ps1` (`Get-FuoriRecintoPr`), `src/Decisioni.psm1`, `src/Comune.psm1` (`Get-ChiavePostoSviluppo`),
+  `src/Smistatore.ps1`, `config/mappa.json`, `config/limiti.json`, `config/grafo.json`, `ruoli/reviewer.md`.

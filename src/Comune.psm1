@@ -55,6 +55,17 @@ function Get-StatiInTest { @('inDeployTest', 'inCollaudo', 'inProvaUmana') }
 # Gli stati in cui la card ha un ramo (e un worktree) che avanza verso develop: da In development a Ready to release. In feature
 # branch (D52) e la card della funzionalita con la PR gia unita nel ramo della funzionalita: il worktree c'e ancora finche
 # RimuoviWorktree non lo toglie.
+# D62: il posto in sviluppo (cardInSviluppoPerRepo). Per una voce della mappa con il recinto (controllato sui file della PR) e
+# con postoSviluppoPerComponente in config/limiti.json il posto e del componente: due card dello stesso repo su componenti
+# diversi lavorano insieme. Altrimenti e del repo, come prima. E la sola definizione: la usano il giro, lo smistatore e Decisioni.
+function Get-ChiavePostoSviluppo($Voce, $Limiti) {
+    $repo = [string](Get-Campo $Voce 'repo')
+    if ((Get-Campo $Limiti 'postoSviluppoPerComponente') -eq $true -and @(Get-Campo $Voce 'recinto' | Where-Object { $_ }).Count -gt 0) {
+        return "$repo/$([string](Get-Campo $Voce 'componente'))"
+    }
+    $repo
+}
+
 function Get-StatiConRamo { @('inSviluppo', 'inRevisione') + @(Get-StatiInTest) + @('daUnire', 'inFeature', 'daDeployTest', 'daRilasciare') }
 
 # Il ramo verso cui va la PR della card (D52): quello salvato nello stato della card alla creazione del worktree (il ramo della
@@ -384,4 +395,4 @@ function Get-ProcessiSmistatoreRadice([Parameter(Mandatory)][string]$Radice) {
     @(Get-ProcessiScriptRadice -Radice $Radice -Script 'src/Smistatore.ps1')
 }
 
-Export-ModuleMember -Function Test-AmbienteCollaudo, ConvertTo-ElencoUrlCollaudo, Test-ProcessoAvviato, Add-RigaRegistro, Read-RigheCondivise, ConvertTo-TestoCommentoDeploy, Get-SceltaDeploy, ConvertTo-TestoCommentoDescrizionePr, Get-DescrizionePrSalvata, ConvertTo-TestoCommentoCorrezione, Get-CorrezioniScritte, Get-FirmaCommento, ConvertTo-TestoCommentoBugCreata, Get-BugCreate, Get-NatureCorrezione, Get-StatiInTest, Get-StatiConRamo, Get-DestinazioneCard, Get-PrefissiRamoFunzionalita, Get-PrefissoRamoFunzionalita, Get-SiglaFunzionalita, Get-RegexRamoFunzionalita, Get-ComposizioneFunzionalita, Get-FileLog, Get-OperazionePianificata, Get-NomiOperazioniPianificate, Get-TestoPatScaduto, Get-RegexPatRifiutato, Format-RigaLog, Get-RegexRigaLog, Get-NomiModelliRigaLog, Get-CartellaDati, Get-Campo, ConvertTo-DataUtc, Get-ChiaveStato, Get-RuoliFlusso, Read-FilePat, Write-FilePat, Get-NomiFilePat, Get-PercorsoFilePat, Get-ProcessiPwsh, Get-ProcessiScriptRadice, Get-ProcessiVistaRadice, Get-ProcessiSmistatoreRadice
+Export-ModuleMember -Function Test-AmbienteCollaudo, ConvertTo-ElencoUrlCollaudo, Test-ProcessoAvviato, Add-RigaRegistro, Read-RigheCondivise, ConvertTo-TestoCommentoDeploy, Get-SceltaDeploy, ConvertTo-TestoCommentoDescrizionePr, Get-DescrizionePrSalvata, ConvertTo-TestoCommentoCorrezione, Get-CorrezioniScritte, Get-FirmaCommento, ConvertTo-TestoCommentoBugCreata, Get-BugCreate, Get-NatureCorrezione, Get-StatiInTest, Get-StatiConRamo, Get-ChiavePostoSviluppo, Get-DestinazioneCard, Get-PrefissiRamoFunzionalita, Get-PrefissoRamoFunzionalita, Get-SiglaFunzionalita, Get-RegexRamoFunzionalita, Get-ComposizioneFunzionalita, Get-FileLog, Get-OperazionePianificata, Get-NomiOperazioniPianificate, Get-TestoPatScaduto, Get-RegexPatRifiutato, Format-RigaLog, Get-RegexRigaLog, Get-NomiModelliRigaLog, Get-CartellaDati, Get-Campo, ConvertTo-DataUtc, Get-ChiaveStato, Get-RuoliFlusso, Read-FilePat, Write-FilePat, Get-NomiFilePat, Get-PercorsoFilePat, Get-ProcessiPwsh, Get-ProcessiScriptRadice, Get-ProcessiVistaRadice, Get-ProcessiSmistatoreRadice

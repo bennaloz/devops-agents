@@ -129,13 +129,13 @@
     R(c, x + 5, y - 8 - su, 2, 2, '#aab4c4');
   };
 
-  // Il gatto di casa. stato: 'cammina', 'siede', 'dorme'. dir: 'l' o 'r'.
+  // Un gatto di casa. stato: 'cammina', 'siede', 'dorme'. dir: 'l' o 'r'. col e scuro: il mantello e le orecchie (il gatto rosso, se mancano).
   U.gatto = function (c, o) {
-    var x = Math.round(o.x), y = Math.round(o.y), t = o.t || 0, f = o.dir === 'l' ? -1 : 1, col = '#d98a3d';
+    var x = Math.round(o.x), y = Math.round(o.y), t = o.t || 0, f = o.dir === 'l' ? -1 : 1, col = o.col || '#d98a3d', scuro = o.scuro || '#a8651f';
     R(c, x - 4, y - 1, 9, 2, 'rgba(0,0,0,0.2)');
     if (o.stato === 'dorme') {
-      R(c, x - 4, y - 4, 9, 4, col); R(c, x - 5, y - 4, 2, 3, col); R(c, x - 4, y - 5, 1, 1, '#a8651f'); R(c, x - 2, y - 5, 1, 1, '#a8651f');
-      R(c, x + 2, y - 3, 3, 1, '#a8651f');
+      R(c, x - 4, y - 4, 9, 4, col); R(c, x - 5, y - 4, 2, 3, col); R(c, x - 4, y - 5, 1, 1, scuro); R(c, x - 2, y - 5, 1, 1, scuro);
+      R(c, x + 2, y - 3, 3, 1, scuro);
       if (Math.floor(t * 1.2) % 2) R(c, x + 5, y - 7, 1, 1, '#ffffff');
       return;
     }
@@ -143,7 +143,7 @@
     var passo = o.stato === 'cammina' ? Math.floor(t * 8) % 2 : 0;
     R(c, x - 3 * f - (f > 0 ? 0 : 3), y - 5, 6, 3, col);
     R(c, x + 2 * f - (f > 0 ? 0 : 2), y - 7, 3, 3, col);
-    R(c, x + 2 * f - (f > 0 ? 0 : 2), y - 8, 1, 1, '#a8651f'); R(c, x + 4 * f - (f > 0 ? 0 : 1), y - 8, 1, 1, '#a8651f');
+    R(c, x + 2 * f - (f > 0 ? 0 : 2), y - 8, 1, 1, scuro); R(c, x + 4 * f - (f > 0 ? 0 : 1), y - 8, 1, 1, scuro);
     R(c, x - 3 * f - (f > 0 ? 0 : 3), y - 3, 1, 3 - passo, col); R(c, x + 1 * f - (f > 0 ? 0 : 1), y - 3, 1, 2 + passo, col);
     R(c, x - 4 * f - (f > 0 ? 0 : 1), y - 7 + sw, 1, 4, col);
   };

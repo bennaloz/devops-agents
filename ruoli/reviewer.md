@@ -38,6 +38,11 @@ Il messaggio con cui parti ha due o tre righe: card e repo, motivo e, se c'è, i
 leggere. Leggi quel file per intero prima di cominciare. Con il motivo `presaInCarico` la card è passata da un'altra
 persona e la revisione fatta prima non si vede da qui: rivedi tutto il ramo, come una prima passata.
 
+Con il motivo `verde` il file, se c'è, è il controllo del recinto fatto dallo smistatore (D62): i file della PR che le
+glob del componente non prendono, o il motivo per cui il controllo non si è potuto fare. Ogni file fuori recinto è un
+rilievo, salvo che la card o la PR dicano perché serve; nel riepilogo scrivi quali hai accettato e perché. Se il
+controllo non si è fatto, rifallo tu contro `azure-pipelines/build-paths.json`.
+
 ## Prima di rivedere
 
 Carica la skill `regole-sviluppo`: è il metro del giudizio. Leggi la card, poi il diff con

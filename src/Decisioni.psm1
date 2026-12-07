@@ -8,6 +8,8 @@ Set-StrictMode -Version Latest
 # Istantanea: Card, Commenti (dopo ultimoCommento), Storia (cambi di stato), Pr, Run, DeployDevelop (D61: Contenuto, RunId, Url), StatoCard, Voce, RevNostre
 #             (revisioni scritte da noi, da Get-RevNostre), Task (i task figli della card: Id, Stato; assente = nessuno).
 #             Un task e aperto se il suo stato non e taskChiuso ne taskRimosso (chiavi di config/stati.json).
+#             FuoriRecinto (solo In development con la PR verde e la voce recinto nella mappa; assente = non controllato): @{ File }
+#             con i file della PR fuori dalle glob del componente, o @{ Errore } se non si sono letti.
 #             Predecessori (solo per le card in New e in Ready to develop; assente = nessuno): le card che devono essere unite
 #             prima, ognuna con Id, Stato (nome ADO) e prId e cartella dello stato locale dello smistatore (null se non li conosce).
 #             La card aspetta, senza azioni, finche ce n'e uno non unito (vedi Get-PredecessoriInAttesa).
@@ -27,6 +29,8 @@ Set-StrictMode -Version Latest
 #             del giro, UTC; senza, i controlli sul tempo non scattano).
 
 Import-Module (Join-Path $PSScriptRoot 'Comune.psm1') -Global
+# Il testo del recinto per il reviewer: funzione pura come queste
+Import-Module (Join-Path $PSScriptRoot 'Recinto.psm1') -Global
 # D57: il testo "Cosa fare" di un on-hold, per chi importa Decisioni (smistatore, supervisore, vista)
 Import-Module (Join-Path $PSScriptRoot 'CosaFare.psm1') -Global
 
@@ -378,7 +382,7 @@ function Get-BloccoPartenza($a) {
     if ($inAttesa.Count -gt 0) { return @{ Tipo = 'predecessori'; Ruolo = $ruolo; Predecessori = $inAttesa } }
     if ($a.Chiave -ne 'pronto') { return $null }
     $l = [int](Get-Campo $a.Limiti 'cardInSviluppoPerRepo')
-    $repo = Get-Campo $a.Voce 'repo'
+    $repo = Get-ChiavePostoSviluppo $a.Voce $a.Limiti
     $altre = @(Get-AltreCard $a.Contesto.InSviluppoPerRepo $repo $a.Id)
     if ($altre.Count -ge $l) { return @{ Tipo = 'limiteRepo'; Ruolo = 'dev'; Repo = $repo; Limite = $l; Card = $altre } }
     $null
@@ -578,7 +582,8 @@ function Get-AzioniPr($a) {
         }
         'verde' {
             New-Azione 'SpostaCard' @{ Stato = 'inRevisione' }
-            New-Lancia 'reviewer' 'verde'
+            # il recinto lo controlla lo smistatore, sui file della PR; se e un'eccezione giustificata lo giudica il reviewer
+            New-Lancia 'reviewer' 'verde' (Format-AllegatoRecinto (Get-Campo $a 'FuoriRecinto') ([string](Get-Campo $a.Voce 'componente')))
         }
         # D47: develop e cambiato e la validazione e scaduta; per andare dal reviewer serve, quindi si rilancia.
         'scaduta' { return New-Azione 'RilanciaScadute' }
@@ -1260,6 +1265,7 @@ function New-Ambiente($Istantanea, $Contesto, $SC) {
         Deploy = Get-Campo $Istantanea 'Deploy'
         Funzionalita = Get-Campo $Istantanea 'Funzionalita'
         ErroriBuild = Get-Campo $Istantanea 'ErroriBuild'
+        FuoriRecinto = Get-Campo $Istantanea 'FuoriRecinto'
     }
 }
 

@@ -372,15 +372,15 @@ Describe 'Supervisore.ps1: il giro, con tutto l I/O finto' {
 
     Context 'l aggiornamento della suite (D53, punto 4)' {
         BeforeEach { New-Item -ItemType Directory (Join-Path $script:Rad '.git') -Force | Out-Null }
-        It 'a ogni giro chiama l aggiornamento con la radice, la cartella dati e la config del supervisore, senza -WhatIf' {
+        It 'a ogni giro chiama l aggiornamento con la radice, la cartella dati e la config del supervisore, senza -DryRun' {
             Mock Invoke-AggiornamentoSuite { }
             Invoke-Sup | Out-Null
-            Should -Invoke Invoke-AggiornamentoSuite -Times 1 -Exactly -ParameterFilter { $Radice -eq $script:Rad -and $CartellaDati -eq $script:Dati -and $ConfigSupervisore.minutiControlloAggiornamenti -eq 30 -and $ConfigSupervisore.oreAttesaAggiornamento -eq 6 -and -not $WhatIf }
+            Should -Invoke Invoke-AggiornamentoSuite -Times 1 -Exactly -ParameterFilter { $Radice -eq $script:Rad -and $CartellaDati -eq $script:Dati -and $ConfigSupervisore.minutiControlloAggiornamenti -eq 30 -and $ConfigSupervisore.oreAttesaAggiornamento -eq 6 -and -not $DryRun }
         }
-        It 'con -WhatIf lo chiama con -WhatIf: e il modulo a non scrivere' {
+        It 'con -WhatIf lo chiama con -DryRun: e il modulo a non scrivere' {
             Mock Invoke-AggiornamentoSuite { }
             Invoke-Sup @{ WhatIf = $true } | Out-Null
-            Should -Invoke Invoke-AggiornamentoSuite -Times 1 -Exactly -ParameterFilter { $WhatIf }
+            Should -Invoke Invoke-AggiornamentoSuite -Times 1 -Exactly -ParameterFilter { $DryRun }
         }
         It 'una copia senza git non si aggiorna: non lo chiama' {
             Remove-Item (Join-Path $script:Rad '.git') -Recurse -Force

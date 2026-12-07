@@ -165,12 +165,37 @@ function ConvertTo-SessioneUfficio($S) {
     }
 }
 
+# La Pasqua dell'anno, nel calendario gregoriano (l'algoritmo anonimo di Meeus/Jones/Butcher): la data cambia ogni anno.
+function Get-PasquaUfficio([int]$Anno) {
+    $a = $Anno % 19; $b = [math]::Floor($Anno / 100); $c = $Anno % 100
+    $d = [math]::Floor($b / 4); $e = $b % 4; $f = [math]::Floor(($b + 8) / 25); $g = [math]::Floor(($b - $f + 1) / 3)
+    $h = (19 * $a + $b - $d - $g + 15) % 30; $i = [math]::Floor($c / 4); $k = $c % 4
+    $l = (32 + 2 * $e + 2 * $i - $h - $k) % 7; $m = [math]::Floor(($a + 11 * $h + 22 * $l) / 451)
+    $mese = [math]::Floor(($h + $l - 7 * $m + 114) / 31); $giorno = (($h + $l - 7 * $m + 114) % 31) + 1
+    [datetime]::new($Anno, [int]$mese, [int]$giorno)
+}
+
+# La stagione e la festa di un giorno, per il paesaggio fuori dalla finestra e le decorazioni dell'ufficio. Conta il giorno, non l'ora.
+#  stagione: quella meteorologica (inverno dicembre-febbraio, primavera marzo-maggio, estate giugno-agosto, autunno settembre-novembre);
+#  festa: 'natale' dal 1 dicembre al 15 gennaio, 'pasqua' dalla domenica delle Palme a Pasquetta, altrimenti $null. L'estate non e una
+#  festa: le sue decorazioni seguono la stagione.
+function Get-StagioneUfficio([datetime]$Data) {
+    $giorno = $Data.Date
+    $stagione = switch ($giorno.Month) { { $_ -in 12, 1, 2 } { 'inverno' } { $_ -in 3, 4, 5 } { 'primavera' } { $_ -in 6, 7, 8 } { 'estate' } default { 'autunno' } }
+    $pasqua = Get-PasquaUfficio $giorno.Year
+    $festa = if ($giorno.Month -eq 12 -or ($giorno.Month -eq 1 -and $giorno.Day -le 15)) { 'natale' }
+        elseif ($giorno -ge $pasqua.AddDays(-7) -and $giorno -le $pasqua.AddDays(1)) { 'pasqua' }
+        else { $null }
+    [pscustomobject][ordered]@{ stagione = $stagione; festa = $festa }
+}
+
 # Tutto cio che la pagina dell'ufficio mostra come vero, in un oggetto che si scrive in JSON (ufficio.json e l'incorporato nella
 # pagina). Funzione pura: non legge disco, rete ne orologio. Gli argomenti sono le stesse righe della vista (Get-ModelloVista):
 #  $Ruoli i ruoli con un personaggio; $Flusso l'ordine del flusso (per il verso delle consegne); $InCorso, $Coda, $Agenti (Ruolo, Coda),
 #  $Operatore (Fermano, NonFermano), $Stato (stato.json), $Adesso (UTC), $Quota (Blocco, Uso, Soglia), $Smistatore (InGiro, Ultimo,
 #  Prossimo; InGiro $null se non si sa), $ErroreAdo (testo; con un errore la coda, le voci per Titolare e la bacheca non si conoscono).
-# Il resto della pagina (la pausa, le chiacchiere, il meteo) non e dato: non passa di qui e non ha un id di card.
+# calendario: la stagione e la festa del giorno (Get-StagioneUfficio), per il paesaggio e le decorazioni.
+# Il resto della pagina (la pausa, le chiacchiere) non e dato: non passa di qui e non ha un id di card.
 function Get-ModelloUfficio {
     [CmdletBinding()]
     param(
@@ -251,11 +276,11 @@ function Get-ModelloUfficio {
     [pscustomobject][ordered]@{
         generata = $adessoUtc.ToString('o'); secondi = $Secondi; esempio = $false; erroreAdo = $ErroreAdo
         personaggi = $personaggi; altreSessioni = @($altreSessioni); consegne = $consegne; daFareTu = @($(if ($ErroreAdo) { @() } else { $daFareTu })); fila = @($(if ($ErroreAdo) { @() } else { $fila }))
-        board = $board; quota = (Get-QuotaUfficio $Quota)
+        board = $board; quota = (Get-QuotaUfficio $Quota); calendario = (Get-StagioneUfficio $Adesso.ToLocalTime())
         smistatore = [pscustomobject][ordered]@{
             inGiro = (Get-Campo $Smistatore 'InGiro'); ultimoGiro = (Get-Campo $Smistatore 'Ultimo'); prossimoGiro = (Get-Campo $Smistatore 'Prossimo')
         }
     }
 }
 
-Export-ModuleMember -Function Get-PostazioniUfficio, Get-ModelloUfficio
+Export-ModuleMember -Function Get-PostazioniUfficio, Get-ModelloUfficio, Get-StagioneUfficio, Get-PasquaUfficio

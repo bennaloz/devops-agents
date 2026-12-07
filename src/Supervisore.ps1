@@ -430,7 +430,7 @@ function Invoke-AggiornamentoSupervisore($CfgSup, [datetime]$Adesso) {
         # uno scriptblock semplice (non una chiusura): una chiusura non vede le funzioni di questo script
         $script:AdessoAggiornamento = $Adesso
         $invia = { param($Tipo, $Dati) Send-Aggiornamento $Tipo $Dati $script:AdessoAggiornamento }
-        [void](Invoke-AggiornamentoSuite -Radice $Radice -CartellaDati $CartellaDati -ConfigSupervisore $CfgSup -Adesso $Adesso -WhatIf:$WhatIf `
+        [void](Invoke-AggiornamentoSuite -Radice $Radice -CartellaDati $CartellaDati -ConfigSupervisore $CfgSup -Adesso $Adesso -DryRun:$WhatIf `
             -Log { param($Livello, $Messaggio) Write-Log $Livello $Messaggio } -Prova { param($Messaggio) Write-Prova $Messaggio } -Invia $invia)
     }
     catch { Write-Log 'ERRORE' "aggiornamento della suite non riuscito: $($_.Exception.Message)" }
