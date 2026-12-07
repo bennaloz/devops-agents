@@ -53,6 +53,7 @@ public class OfficeTests
         var m = Office.Model(Roles, round, state, Now, new QuotaInfo(null, 0.4, null), null, 0.7, false, Now.AddMinutes(2));
         var dev = m["characters"]!.AsArray().Single(p => p!["role"]!.GetValue<string>() == "dev")!;
         Assert.Equal((10, 1), (dev["session"]!["id"]!.GetValue<int>(), dev["totalQueue"]!.GetValue<int>()));
+        Assert.Single(dev["queue"]!.AsArray());
         Assert.Equal("reviewer", m["lineup"]![0]!["role"]!.GetValue<string>());
         Assert.Equal([true, false], m["forYouToDo"]!.AsArray().Select(x => x!["stops"]!.GetValue<bool>()));
         Assert.Equal(1, m["board"]!.AsArray().Single(c => c!["key"]!.GetValue<string>() == "readyToRelease")!["count"]!.GetValue<int>());

@@ -228,7 +228,7 @@ function Get-OfficeModel {
         $holds = @(if ($agent) { @(Get-Field $agent 'Queue') | Where-Object { $null -ne $_ } })
         [pscustomobject][ordered]@{
             role = $r; session = $session; totalQueue = $holds.Count
-            coda = @($holds | ForEach-Object { [pscustomobject][ordered]@{ id = [int](Get-Field $_ 'Id'); title = (Get-Field $_ 'Title'); urlCard = (Get-Field $_ 'UrlCard') } })
+            queue = @($holds | ForEach-Object { [pscustomobject][ordered]@{ id = [int](Get-Field $_ 'Id'); title = (Get-Field $_ 'Title'); urlCard = (Get-Field $_ 'UrlCard') } })
         }
     })
 

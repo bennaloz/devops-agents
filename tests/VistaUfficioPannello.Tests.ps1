@@ -83,7 +83,7 @@ Describe 'Get-OfficeScript' {
         $script:Js | Should -Match 'e\.origin'
         $script:Js | Should -Match "'ufficio-persona'"
         $script:Js | Should -Match 'dataset\.colonna === '
-        $script:Js | Should -Not -Match 'querySelector(All)?\([^)]*d\.ruolo'
+        $script:Js | Should -Not -Match 'querySelector(All)?\([^)]*d\.role'
         $script:Js | Should -Match 'scrollIntoView'
     }
 

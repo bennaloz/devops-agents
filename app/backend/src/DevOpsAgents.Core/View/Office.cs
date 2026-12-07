@@ -140,7 +140,7 @@ public static class Office
             characters.Add(new JsonObject
             {
                 ["role"] = r, ["session"] = session, ["totalQueue"] = waiting.Count,
-                ["coda"] = new JsonArray(waiting.Select(q => (JsonNode)new JsonObject { ["id"] = q.Id, ["title"] = q.Title, ["urlCard"] = q.Url }).ToArray()),
+                ["queue"] = new JsonArray(waiting.Select(q => (JsonNode)new JsonObject { ["id"] = q.Id, ["title"] = q.Title, ["urlCard"] = q.Url }).ToArray()),
             });
         }
         var withSession = running.Select(s => s.Role).ToHashSet();

@@ -21,31 +21,31 @@ var U = {};
   var LARG = 4; // 3 colonne + 1 di spazio
 
   // Scrive un testo in pixel. 'rect' e il disegno di un rettangolo pieno sul contesto.
-  U.testo = function (ctx, s, x, y, colore, scala) {
-    scala = scala || 1;
-    ctx.fillStyle = colore;
+  U.text = function (ctx, s, x, y, color, scale) {
+    scale = scale || 1;
+    ctx.fillStyle = color;
     s = String(s).toUpperCase();
     for (var i = 0; i < s.length; i++) {
       var g = G[s.charAt(i)];
       if (g) {
         for (var k = 0; k < 15; k++) {
-          if (g.charAt(k) === 'X') ctx.fillRect(x + (k % 3) * scala, y + Math.floor(k / 3) * scala, scala, scala);
+          if (g.charAt(k) === 'X') ctx.fillRect(x + (k % 3) * scale, y + Math.floor(k / 3) * scale, scale, scale);
         }
       }
-      x += LARG * scala;
+      x += LARG * scale;
     }
   };
-  U.larghezzaTesto = function (s, scala) { return String(s).length * LARG * (scala || 1) - (scala || 1); };
+  U.textWidth = function (s, scale) { return String(s).length * LARG * (scale || 1) - (scale || 1); };
   // Testo con un fondo scuro dietro, leggibile su qualunque colore.
-  U.etichetta = function (ctx, s, x, y, colore, fondo) {
-    var w = U.larghezzaTesto(s) + 3;
-    ctx.fillStyle = fondo || '#1d1b2b';
+  U.label = function (ctx, s, x, y, color, bottom) {
+    var w = U.textWidth(s) + 3;
+    ctx.fillStyle = bottom || '#1d1b2b';
     ctx.fillRect(x - Math.floor(w / 2), y - 1, w, 7);
-    U.testo(ctx, s, x - Math.floor(w / 2) + 2, y, colore || '#ffffff');
+    U.text(ctx, s, x - Math.floor(w / 2) + 2, y, color || '#ffffff');
   };
 
   // Le icone dei fumetti, 7x7, un solo colore. Simboli, mai testo di lavoro.
-  U.icone = {
+  U.icons = {
     cuore: ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...', '.......'],
     nota: ['...XXX.', '...X..X', '...X...', '...X...', '.XXX...', 'XXXX...', '.XX....'],
     domanda: ['.XXXXX.', 'XX...XX', '....XX.', '...XX..', '...X...', '.......', '...X...'],
@@ -58,25 +58,25 @@ var U = {};
     freccia: ['...X...', '....X..', 'XXXXXX.', '....X..', '...X...', '.......', '.......'],
     indietro: ['...X...', '..X....', '.XXXXXX', '..X....', '...X...', '.......', '.......']
   };
-  U.icona = function (ctx, nome, x, y, colore) {
-    var b = U.icone[nome];
+  U.icon = function (ctx, name, x, y, color) {
+    var b = U.icons[name];
     if (!b) return;
-    ctx.fillStyle = colore;
+    ctx.fillStyle = color;
     for (var r = 0; r < b.length; r++) {
       for (var c = 0; c < b[r].length; c++) if (b[r].charAt(c) === 'X') ctx.fillRect(x + c, y + r, 1, 1);
     }
   };
   // Un fumetto con un'icona (o un testo corto di sole cifre) sopra la testa: cx,y = centro e punta della coda.
-  U.fumetto = function (ctx, icona, cx, y, colore, sfondo) {
+  U.balloon = function (ctx, icon, cx, y, color, background) {
     var w = 11, h = 11, x = cx - 5, top = y - h - 2;
     ctx.fillStyle = '#1d1b2b';
     ctx.fillRect(x, top + 1, w, h - 2); ctx.fillRect(x + 1, top, w - 2, h);
-    ctx.fillStyle = sfondo || '#ffffff';
+    ctx.fillStyle = background || '#ffffff';
     ctx.fillRect(x + 1, top + 2, w - 2, h - 4); ctx.fillRect(x + 2, top + 1, w - 4, h - 2);
     ctx.fillStyle = '#1d1b2b';
     ctx.fillRect(cx - 1, top + h, 3, 1); ctx.fillRect(cx, top + h + 1, 1, 1);
-    ctx.fillStyle = sfondo || '#ffffff';
+    ctx.fillStyle = background || '#ffffff';
     ctx.fillRect(cx, top + h - 1, 1, 1);
-    U.icona(ctx, icona, x + 2, top + 2, colore);
+    U.icon(ctx, icon, x + 2, top + 2, color);
   };
 })(U);

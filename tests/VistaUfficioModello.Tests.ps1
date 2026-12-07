@@ -91,9 +91,9 @@ Describe 'Get-OfficeModel' {
         $m = Model -Agents $agents
         $r = Person $m 'reviewer'
         $r.totalQueue | Should -Be 3
-        @($r.coda).Count | Should -Be 3
-        $r.coda[0].id | Should -Be 11
-        $r.coda[0].title | Should -Be 'Card 11'
+        @($r.queue).Count | Should -Be 3
+        $r.queue[0].id | Should -Be 11
+        $r.queue[0].title | Should -Be 'Card 11'
         (Person $m 'dev').totalQueue | Should -Be 0
     }
 

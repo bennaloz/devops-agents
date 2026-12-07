@@ -96,10 +96,10 @@ Describe 'New-PaginaUfficio: le promesse del gioco' {
 
     It 'il movimento parte da solo: lo ferma solo una scelta salvata, non la preferenza di sistema' {
         # su certi PC la preferenza di sistema e sempre attiva (animazioni di Windows spente): se decidesse lei, il gioco sarebbe fermo
-        $script:Js | Should -Match 'var ridotto = movimentoFermato\(\);'
-        $script:Js | Should -Not -Match 'ridotto\s*=\s*[^;]*mq\.matches'
+        $script:Js | Should -Match 'var reduced = stoppedMovement\(\);'
+        $script:Js | Should -Not -Match 'reduced\s*=\s*[^;]*mq\.matches'
         $script:Js | Should -Match 'prefers-reduced-motion: reduce'   # la preferenza si legge, ma per mostrare una nota
-        $script:Js | Should -Match "!ridotto && mq\.matches"
+        $script:Js | Should -Match "!reduced && mq\.matches"
     }
 
     It 'chi vuole fermare il movimento ha un comando visibile e la scelta si ricorda fra un apertura e l altra' {
@@ -110,12 +110,12 @@ Describe 'New-PaginaUfficio: le promesse del gioco' {
     }
 
     It 'a movimento fermo i personaggi non camminano' {
-        $script:Js | Should -Match 'if \(G\.ridotto\) return;'
+        $script:Js | Should -Match 'if \(G\.reduced\) return;'
     }
 
     It 'se i dati sono fermi o il server non risponde lo scrive in chiaro con l ora dell ultimo dato buono' {
         $script:Js | Should -Match 'I dati sono fermi dalle'
-        $script:Js | Should -Match 'erroriRete'
+        $script:Js | Should -Match 'networkErrors'
         $script:Js | Should -Match 'DATI FERMI'
     }
 
@@ -162,28 +162,28 @@ Describe 'Get-EsempioUfficio: la pagina d esempio mostra tutti i comportamenti' 
 
 Describe 'L ufficio: una persona per sessione' {
     It 'il tavolo dei portatili, la porta dell open space e la scheda della persona in piu ci sono' {
-        $script:Js | Should -Match 'POSTI_TAVOLO'
-        $script:Js | Should -Match 'portaOpenSpace'
-        $script:Js | Should -Match "hit\.tipo === 'collega'"
+        $script:Js | Should -Match 'TABLE_SEATS'
+        $script:Js | Should -Match 'openSpaceDoor'
+        $script:Js | Should -Match "hit\.type === 'collega'"
         $script:Js | Should -Match 'otherSessions'
     }
 
     It 'l open space e una stanza disegnata: la porta ci porta dentro, la sua porta riporta all ufficio, e la stanza si ricorda' {
         $script:Js | Should -Match 'U\.OS = OS'
-        $script:Js | Should -Match "h\.tipo === 'openspace'\) \{ vaiStanza\('openspace'\)"
-        $script:Js | Should -Match "h\.tipo === 'ufficio'\) \{ vaiStanza\('ufficio'\)"
+        $script:Js | Should -Match "h\.type === 'openspace'\) \{ goRoom\('openspace'\)"
+        $script:Js | Should -Match "h\.type === 'ufficio'\) \{ goRoom\('ufficio'\)"
         $script:Js | Should -Match "sessionStorage\.setItem\('ufficio-stanza'"
         $script:Page | Should -Match 'id="cambia-stanza"'
     }
 
     It 'nell open space si entra e si esce camminando lungo i corridoi, e dopo un ricarico ognuno torna al suo banco' {
-        $script:Js | Should -Match 'percorsoUscita'
-        $script:Js | Should -Match 'osPersone: U\.OS \? U\.OS\.salva\(G\)'
+        $script:Js | Should -Match 'exitPath'
+        $script:Js | Should -Match 'osPeople: U\.OS \? U\.OS\.save\(G\)'
     }
 
     It 'chi entra o esce passa dalla porta dell open space, camminando' {
-        $script:Js | Should -Match 'ingressoOpenSpace'
-        $script:Js | Should -Match "e\.modo === 'esce'"
+        $script:Js | Should -Match 'openSpaceEntrance'
+        $script:Js | Should -Match "e\.mode === 'esce'"
     }
 
     It 'la pagina committata in docs/ e quella che lo script scrive adesso (i dati portano l ora: si confronta tutto il resto)' {
@@ -206,7 +206,7 @@ Describe 'La pagina dell ufficio dentro il pannello della vista (versione compat
     }
 
     It 'un clic su un personaggio avvisa la vista che lo ospita, che scorre alla colonna; se la vista non la ha, si apre la scheda' {
-        $script:Js | Should -Match "postMessage\(\{ tipo: 'ufficio-persona'"
+        $script:Js | Should -Match "postMessage\(\{ type: 'ufficio-persona'"
         $script:Js | Should -Match "'ufficio-risposta'"
         $script:Js | Should -Match 'e\.source !== window\.parent'
     }
@@ -215,7 +215,7 @@ Describe 'La pagina dell ufficio dentro il pannello della vista (versione compat
         $script:Js | Should -Match "sessionStorage\.setItem\('ufficio-stato'"
         $script:Js | Should -Match "sessionStorage\.getItem\('ufficio-stato'\)"
         $script:Js | Should -Match "'pagehide'"
-        $script:Js | Should -Match 'quando'
+        $script:Js | Should -Match 'when'
     }
 }
 
@@ -223,15 +223,15 @@ Describe 'La pagina dell ufficio dice chi e chi e perche' {
     BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'chi fa la fila alla porta mostra l id della card sopra la testa e, nella scheda e nell elenco, la card con il link e cosa serve' {
-        $script:Js | Should -Match "G\.modello\.lineup\[a\.slot\]"
+        $script:Js | Should -Match "G\.model\.lineup\[a\.slot\]"
         $script:Js | Should -Match 'Cosa serve'
-        $script:Js | Should -Match 'rigaPersonaggio'
+        $script:Js | Should -Match 'characterLine'
         $script:Js | Should -Match 'aspetta Titolare sulla card '
     }
 
     It 'ogni ruolo ha una riga che dice chi e, il mentore compreso' {
         $script:Js | Should -Match 'mentore: '
-        $script:Js | Should -Match 'descrizioneRuolo'
+        $script:Js | Should -Match 'roleDescription'
     }
 
     It 'la pagina d esempio lo dice a chiare lettere: i dati sono inventati' {
@@ -258,7 +258,7 @@ Describe 'L ufficio: zoom e trascinamento' {
         $script:Js | Should -Match "addEventListener\('pointermove'"
         $script:Js | Should -Match 'setPointerCapture'
         $script:Js | Should -Match 'scrollLeft'
-        $script:Js | Should -Match 'ignoraClic'
+        $script:Js | Should -Match 'ignoreClick'
     }
 
     It 'la posizione dentro l ufficio sopravvive al ricarico della vista' {

@@ -131,10 +131,10 @@ $script:OfficeScript = @'
   window.addEventListener('message', function (e) {
     if (e.source !== fr.contentWindow || e.origin !== location.origin) { return; }
     var d = e.data;
-    if (!d || d.tipo !== 'ufficio-persona' || typeof d.ruolo !== 'string') { return; }
+    if (!d || d.type !== 'ufficio-persona' || typeof d.role !== 'string') { return; }
     var col = null, colonne = document.querySelectorAll('[data-colonna]');
-    for (var i = 0; i < colonne.length; i++) { if (colonne[i].dataset.colonna === d.ruolo) { col = colonne[i]; } }
-    e.source.postMessage({ tipo: 'ufficio-risposta', ruolo: d.ruolo, trovato: col !== null }, e.origin === 'null' ? '*' : e.origin);
+    for (var i = 0; i < colonne.length; i++) { if (colonne[i].dataset.colonna === d.role) { col = colonne[i]; } }
+    e.source.postMessage({ type: 'ufficio-risposta', role: d.role, found: col !== null }, e.origin === 'null' ? '*' : e.origin);
     if (!col) { return; }
     var agenti = document.querySelector('.schede [data-scheda="agenti"]');
     var pa = document.querySelector('[data-pannello="agenti"]');
