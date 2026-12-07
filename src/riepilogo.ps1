@@ -3,29 +3,29 @@
 #   pwsh -NoProfile -File src/riepilogo.ps1 [-Settimane 8] [-Card <id>] [-Json]
 # Senza -Card: una riga per settimana (le ultime -Settimane), poi le card dell'ultima settimana. Con -Card: quella card.
 [CmdletBinding()]
-param([int]$Settimane = 8, [int]$Card = 0, [switch]$Json, [string]$CartellaDati)
+param([int]$Weeks = 8, [int]$Card = 0, [switch]$Json, [string]$DataFolder)
 
 Import-Module (Join-Path $PSScriptRoot 'Riepilogo.psm1') -Force
-if (-not $CartellaDati) { $CartellaDati = Get-CartellaDati }
+if (-not $DataFolder) { $DataFolder = Get-DataFolder }
 
-$tutte = @(Get-RiepilogoCard -Sessioni (Read-Registro (Join-Path $CartellaDati 'registro-sessioni.jsonl')) `
-    -Apprendimento (Read-Registro (Join-Path $CartellaDati 'registro-apprendimento.jsonl')))
+$all = @(Get-CardSummary -Sessions (Read-Log (Join-Path $DataFolder 'registro-sessioni.jsonl')) `
+    -Learning (Read-Log (Join-Path $DataFolder 'registro-apprendimento.jsonl')))
 
 if ($Card) {
-    $una = $tutte | Where-Object Card -eq $Card
-    if (-not $una) { Write-Error "Nessuna sessione registrata per la card $Card in $CartellaDati"; exit 1 }
-    if ($Json) { $una | ConvertTo-Json -Depth 5 } else { $una | Format-List }
+    $one = $all | Where-Object Card -eq $Card
+    if (-not $one) { Write-Error "Nessuna sessione registrata per la card $Card in $DataFolder"; exit 1 }
+    if ($Json) { $one | ConvertTo-Json -Depth 5 } else { $one | Format-List }
     exit 0
 }
 
-$perSettimana = @(Get-RiepilogoSettimane -Card $tutte | Select-Object -Last $Settimane)
+$perWeek = @(Get-WeeksSummary -Card $all | Select-Object -Last $Weeks)
 if ($Json) {
-    [pscustomobject]@{ Settimane = $perSettimana; Card = $tutte } | ConvertTo-Json -Depth 5
+    [pscustomobject]@{ Weeks = $perWeek; Card = $all } | ConvertTo-Json -Depth 5
     exit 0
 }
-$perSettimana | Format-Table Settimana, Card, TokenMedi, MinutiMedi, PrimoColpo, GiriRevisioneMedi, ConOnHold, Errori -AutoSize
-if ($perSettimana.Count) {
-    $ultima = $perSettimana[-1].Settimana
-    $tutte | Where-Object { $_.Fine -and (Get-InizioSettimana ([datetime]$_.Fine)).ToString('yyyy-MM-dd') -eq $ultima } |
-        Format-Table Card, Repo, Sessioni, Token, MinutiAgente, RevisionePrimoColpo, GiriRevisione, CollaudiRespinti, OnHold, Errori -AutoSize
+$perWeek | Format-Table Week, Card, AverageTokens, AverageMinutes, FirstTry, AverageReviewCycles, ConOnHold, Errors -AutoSize
+if ($perWeek.Count) {
+    $latest = $perWeek[-1].Week
+    $all | Where-Object { $_.End -and (Get-WeekStart ([datetime]$_.End)).ToString('yyyy-MM-dd') -eq $latest } |
+        Format-Table Card, Repo, Sessions, Token, AgentMinutes, FirstTryReview, ReviewCycles, RejectedAcceptances, OnHold, Errors -AutoSize
 }

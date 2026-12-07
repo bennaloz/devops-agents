@@ -4,8 +4,8 @@
 # scelte del vecchio pannello non lasciano la pagina rotta, il messaggio dal gioco non diventa selettore ne markup, nessuna risorsa esterna.
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../src/VistaUfficioPannello.psm1') -Force
-    $script:Html = Get-SchedaUfficio
-    $script:Js = ([regex]::Match((Get-ScriptUfficio), '(?s)<script>(.*?)</script>')).Groups[1].Value
+    $script:Html = Get-OfficeTab
+    $script:Js = ([regex]::Match((Get-OfficeScript), '(?s)<script>(.*?)</script>')).Groups[1].Value
 }
 
 Describe 'Get-SchedaUfficio: il markup' {
@@ -36,11 +36,11 @@ Describe 'Get-SchedaUfficio: il markup' {
 
     It 'non porta nessuna risorsa esterna e nessun dato: e sempre uguale' {
         $script:Html | Should -Not -Match '(?i)https?://'
-        (Get-SchedaUfficio) | Should -Be (Get-SchedaUfficio)
+        (Get-OfficeTab) | Should -Be (Get-OfficeTab)
     }
 }
 
-Describe 'Get-ScriptUfficio' {
+Describe 'Get-OfficeScript' {
     It 'l aggancio e la sua apertura si ricordano fra un apertura e l altra' {
         $script:Js | Should -Match "leggi\('ufficio-aggancio'\)"
         $script:Js | Should -Match "scrivi\('ufficio-aggancio'"
@@ -88,8 +88,8 @@ Describe 'Get-ScriptUfficio' {
     }
 
     It 'non scrive HTML da stringhe' {
-        foreach ($vietato in 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function') {
-            $script:Js | Should -Not -Match ([regex]::Escape($vietato))
+        foreach ($forbidden in 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function') {
+            $script:Js | Should -Not -Match ([regex]::Escape($forbidden))
         }
     }
 }

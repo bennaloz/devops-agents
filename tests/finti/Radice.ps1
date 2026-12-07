@@ -3,15 +3,15 @@
 # cambia (sessioniAttive e passato da 1 a 3 il 18/11/2026 e quattro test si sono rotti).
 #   . (Join-Path $PSScriptRoot 'finti/Radice.ps1')
 #   $radice = New-RadiceDiProva -Cartella $TestDrive -Limiti @{ sessioniAttive = 1 }
-function New-RadiceDiProva {
-    param([Parameter(Mandatory)][string]$Cartella, [hashtable]$Limiti = @{})
+function New-TestRoot {
+    param([Parameter(Mandatory)][string]$Folder, [hashtable]$Limits = @{})
     $repo = Split-Path -Parent $PSScriptRoot | Split-Path -Parent
-    $radice = Join-Path $Cartella ([guid]::NewGuid().ToString('N'))
-    Copy-Item (Join-Path $repo 'config') (Join-Path $radice 'config') -Recurse
-    Copy-Item (Join-Path $repo 'ruoli') (Join-Path $radice 'ruoli') -Recurse
-    $file = Join-Path $radice 'config/limiti.json'
+    $root = Join-Path $Folder ([guid]::NewGuid().ToString('N'))
+    Copy-Item (Join-Path $repo 'config') (Join-Path $root 'config') -Recurse
+    Copy-Item (Join-Path $repo 'ruoli') (Join-Path $root 'ruoli') -Recurse
+    $file = Join-Path $root 'config/limiti.json'
     $l = Get-Content $file -Raw | ConvertFrom-Json
-    foreach ($k in $Limiti.Keys) { $l.$k = $Limiti[$k] }
+    foreach ($k in $Limits.Keys) { $l.$k = $Limits[$k] }
     $l | ConvertTo-Json | Set-Content $file
-    $radice
+    $root
 }

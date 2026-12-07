@@ -22,9 +22,9 @@ catch {
     exit 0
 }
 
-$testo = (@([string] $payload.tool_input.command, [string] $payload.tool_input.file_path) |
+$text = (@([string] $payload.tool_input.command, [string] $payload.tool_input.file_path) |
     Where-Object { $_ }) -join "`n"
-if ([string]::IsNullOrWhiteSpace($testo)) { exit 0 }
+if ([string]::IsNullOrWhiteSpace($text)) { exit 0 }
 
 # pat.txt e pat-smistatore.txt sono il PAT pieno; pat-read-only.txt e pat-smistatore-lettura.txt quello in lettura, che la
 # sessione riceve gia nell'ambiente. Qualunque pat[-nome].txt. Anche az login (darebbe un login che resterebbe a tutte le
@@ -32,7 +32,7 @@ if ([string]::IsNullOrWhiteSpace($testo)) { exit 0 }
 # .claude/collaudo: le credenziali di prova del collaudatore, che le riceve nell'ambiente (COLLAUDO_*) senza leggere il file.
 # Il login di az: get-access-token darebbe alla sessione un token con i permessi della persona; AZURE_CONFIG_DIR e la
 # cartella .azure (la cache dei token) sono il modo di arrivarci senza chiamarlo. Alla sessione basta card.ps1.
-if ($testo -notmatch '(?i)pat(-[\w-]+)?\.txt|AZURE_DEVOPS_EXT_PAT|\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgh\s+auth\s+(token|login)\b|\.claude[\\/]collaudo|get-access-token|\baz(\.cmd)?\s+login\b|msal_token_cache|AZURE_CONFIG_DIR|(^|[\s\\/~"''=:])\.azure([\s\\/"'']|$)') { exit 0 }
+if ($text -notmatch '(?i)pat(-[\w-]+)?\.txt|AZURE_DEVOPS_EXT_PAT|\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgh\s+auth\s+(token|login)\b|\.claude[\\/]collaudo|get-access-token|\baz(\.cmd)?\s+login\b|msal_token_cache|AZURE_CONFIG_DIR|(^|[\s\\/~"''=:])\.azure([\s\\/"'']|$)') { exit 0 }
 
 # Una chiamata a card.ps1 puo nominare il file nel testo di un commento: passa solo se il comando e' una sola
 # invocazione di pwsh su card.ps1, senza altri comandi in coda (nessun ; & | ne' a capo fuori dal testo).

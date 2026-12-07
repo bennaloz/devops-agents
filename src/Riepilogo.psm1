@@ -5,93 +5,94 @@ Set-StrictMode -Version Latest
 # una lezione, un controllo nuovo) migliora qualcosa: senza un prima e un dopo non si sa. Funzioni pure, piu la lettura.
 
 Import-Module (Join-Path $PSScriptRoot 'Comune.psm1') -Global
+Import-Module (Join-Path $PSScriptRoot 'StoredData.psm1') -Global
 
 # Le righe di un registro jsonl; un file che non c'e e un registro vuoto, una riga illeggibile si salta.
-function Read-Registro([string]$Percorso) {
-    if (-not (Test-Path -LiteralPath $Percorso)) { return @() }
-    @(Read-RigheCondivise $Percorso | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object {
-        try { $_ | ConvertFrom-Json } catch { }
+function Read-Log([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
+    @(Read-SharedLines $Path | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object {
+        try { $_ | ConvertFrom-StoredJson } catch { }
     })
 }
 
-function Get-TokenRiga($R) {
-    [int64](Get-Campo $R 'tokenIn') + [int64](Get-Campo $R 'tokenOut') + [int64](Get-Campo $R 'cacheLetti') + [int64](Get-Campo $R 'cacheScritti')
+function Get-LineToken($R) {
+    [int64](Get-Field $R 'tokenIn') + [int64](Get-Field $R 'tokenOut') + [int64](Get-Field $R 'cacheReads') + [int64](Get-Field $R 'cacheWrites')
 }
 
-function Get-MinutiRiga($R) {
-    $i = ConvertTo-DataUtc (Get-Campo $R 'inizio'); $f = ConvertTo-DataUtc (Get-Campo $R 'fine')
+function Get-LineMinutes($R) {
+    $i = ConvertTo-DataUtc (Get-Field $R 'start'); $f = ConvertTo-DataUtc (Get-Field $R 'end')
     if ($null -eq $i -or $null -eq $f -or $f -lt $i) { return 0.0 }
     ($f - $i).TotalMinutes
 }
 
 # Una riga per card. Revisione al primo colpo: la prima sessione del reviewer ha esito superata. Giri: le sessioni del
 # reviewer con rilievi bloccanti e quelle del collaudatore respinte. On-hold e correzioni dal registro dell'apprendimento.
-function Get-RiepilogoCard {
+function Get-CardSummary {
     [CmdletBinding()]
-    param($Sessioni = @(), $Apprendimento = @())
+    param($Sessions = @(), $Learning = @())
     $perCard = @{}
-    foreach ($s in @($Sessioni)) {
+    foreach ($s in @($Sessions)) {
         if ($null -eq $s) { continue }
-        $id = [int](Get-Campo $s 'card')
+        $id = [int](Get-Field $s 'card')
         if (-not $perCard.Contains($id)) { $perCard[$id] = [System.Collections.Generic.List[object]]::new() }
         $perCard[$id].Add($s)
     }
-    $app = @(@($Apprendimento) | Where-Object { $null -ne $_ })
+    $app = @(@($Learning) | Where-Object { $null -ne $_ })
     foreach ($id in ($perCard.Keys | Sort-Object)) {
-        $righe = @($perCard[$id] | Sort-Object { [string](Get-Campo $_ 'inizio') })
-        $rev = @($righe | Where-Object { (Get-Campo $_ 'ruolo') -eq 'reviewer' -and (Get-Campo $_ 'esito') -ne 'errore' })
-        $coll = @($righe | Where-Object { (Get-Campo $_ 'ruolo') -eq 'collaudatore' })
-        $mie = @($app | Where-Object { [int](Get-Campo $_ 'card') -eq $id })
-        $onHold = @($mie | Where-Object { (Get-Campo $_ 'tipo') -eq 'onHold' })
-        $ruoli = [ordered]@{}
-        foreach ($g in ($righe | Group-Object { [string](Get-Campo $_ 'ruolo') } | Sort-Object Name)) { $ruoli[$g.Name] = $g.Count }
+        $lines = @($perCard[$id] | Sort-Object { [string](Get-Field $_ 'start') })
+        $revision = @($lines | Where-Object { (Get-Field $_ 'role') -eq 'reviewer' -and (Get-Field $_ 'outcome') -ne 'errore' })
+        $acceptance = @($lines | Where-Object { (Get-Field $_ 'role') -eq 'collaudatore' })
+        $my = @($app | Where-Object { [int](Get-Field $_ 'card') -eq $id })
+        $onHold = @($my | Where-Object { (Get-Field $_ 'type') -eq 'onHold' })
+        $roles = [ordered]@{}
+        foreach ($g in ($lines | Group-Object { [string](Get-Field $_ 'role') } | Sort-Object Name)) { $roles[$g.Name] = $g.Count }
         [pscustomobject]@{
             Card = $id
-            Repo = [string](Get-Campo $righe[0] 'repo')
-            Inizio = [string](Get-Campo $righe[0] 'inizio')
-            Fine = [string](Get-Campo $righe[-1] 'fine')
-            Sessioni = $righe.Count
-            PerRuolo = $ruoli
-            Token = [int64](($righe | ForEach-Object { Get-TokenRiga $_ } | Measure-Object -Sum).Sum)
-            MinutiAgente = [math]::Round([double](($righe | ForEach-Object { Get-MinutiRiga $_ } | Measure-Object -Sum).Sum), 1)
-            RevisionePrimoColpo = $(if ($rev.Count -gt 0) { (Get-Campo $rev[0] 'esito') -eq 'superata' } else { $null })
-            GiriRevisione = @($rev | Where-Object { (Get-Campo $_ 'esito') -eq 'bloccante' }).Count
-            CollaudiRespinti = @($coll | Where-Object { (Get-Campo $_ 'esito') -eq 'respinta' }).Count
-            Errori = @($righe | Where-Object { (Get-Campo $_ 'esito') -in 'errore', 'limite' }).Count
-            Bloccati = @($righe | Where-Object { (Get-Campo $_ 'esito') -eq 'bloccato' }).Count
+            Repo = [string](Get-Field $lines[0] 'repo')
+            Start = [string](Get-Field $lines[0] 'start')
+            End = [string](Get-Field $lines[-1] 'end')
+            Sessions = $lines.Count
+            ByRole = $roles
+            Token = [int64](($lines | ForEach-Object { Get-LineToken $_ } | Measure-Object -Sum).Sum)
+            AgentMinutes = [math]::Round([double](($lines | ForEach-Object { Get-LineMinutes $_ } | Measure-Object -Sum).Sum), 1)
+            FirstTryReview = $(if ($revision.Count -gt 0) { (Get-Field $revision[0] 'outcome') -eq 'superata' } else { $null })
+            ReviewCycles = @($revision | Where-Object { (Get-Field $_ 'outcome') -eq 'bloccante' }).Count
+            RejectedAcceptances = @($acceptance | Where-Object { (Get-Field $_ 'outcome') -eq 'respinta' }).Count
+            Errors = @($lines | Where-Object { (Get-Field $_ 'outcome') -in 'errore', 'limite' }).Count
+            Blocked = @($lines | Where-Object { (Get-Field $_ 'outcome') -eq 'bloccato' }).Count
             OnHold = $onHold.Count
-            MotiviOnHold = @($onHold | ForEach-Object { [string](Get-Campo $_ 'motivo') } | Where-Object { $_ })
-            Correzioni = @($mie | Where-Object { (Get-Campo $_ 'tipo') -eq 'correzione' }).Count
-            LezioniApplicate = @($mie | Where-Object { (Get-Campo $_ 'tipo') -eq 'lezioneApplicata' }).Count
+            OnHoldReasons = @($onHold | ForEach-Object { [string](Get-Field $_ 'reason') } | Where-Object { $_ })
+            Corrections = @($my | Where-Object { (Get-Field $_ 'type') -eq 'correzione' }).Count
+            AppliedLessons = @($my | Where-Object { (Get-Field $_ 'type') -eq 'lezioneApplicata' }).Count
         }
     }
 }
 
 # Il lunedi (UTC) della settimana di una data.
-function Get-InizioSettimana([datetime]$Data) {
+function Get-WeekStart([datetime]$Data) {
     $d = $Data.ToUniversalTime().Date
     $d.AddDays(-(([int]$d.DayOfWeek + 6) % 7))
 }
 
 # Le card raggruppate per la settimana della loro ultima sessione: quante, quanto costano in media, quante passano la
 # revisione al primo colpo, quante finiscono in on-hold. Una card ancora aperta conta nella settimana dell'ultima sessione.
-function Get-RiepilogoSettimane {
+function Get-WeeksSummary {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Card)
-    foreach ($g in (@($Card) | Where-Object { $_ -and (ConvertTo-DataUtc $_.Fine) } | Group-Object { (Get-InizioSettimana (ConvertTo-DataUtc $_.Fine)).ToString('yyyy-MM-dd') } | Sort-Object Name)) {
+    foreach ($g in (@($Card) | Where-Object { $_ -and (ConvertTo-DataUtc $_.End) } | Group-Object { (Get-WeekStart (ConvertTo-DataUtc $_.End)).ToString('yyyy-MM-dd') } | Sort-Object Name)) {
         $c = @($g.Group)
-        $rivisti = @($c | Where-Object { $null -ne $_.RevisionePrimoColpo })
+        $reviewed = @($c | Where-Object { $null -ne $_.FirstTryReview })
         [pscustomobject]@{
-            Settimana = $g.Name
+            Week = $g.Name
             Card = $c.Count
-            TokenMedi = [int64](($c | Measure-Object Token -Average).Average)
-            MinutiMedi = [math]::Round([double](($c | Measure-Object MinutiAgente -Average).Average), 1)
-            PrimoColpo = $(if ($rivisti.Count) { [math]::Round(@($rivisti | Where-Object RevisionePrimoColpo).Count / $rivisti.Count, 2) } else { $null })
-            GiriRevisioneMedi = [math]::Round([double](($c | Measure-Object GiriRevisione -Average).Average), 2)
+            AverageTokens = [int64](($c | Measure-Object Token -Average).Average)
+            AverageMinutes = [math]::Round([double](($c | Measure-Object AgentMinutes -Average).Average), 1)
+            FirstTry = $(if ($reviewed.Count) { [math]::Round(@($reviewed | Where-Object FirstTryReview).Count / $reviewed.Count, 2) } else { $null })
+            AverageReviewCycles = [math]::Round([double](($c | Measure-Object ReviewCycles -Average).Average), 2)
             ConOnHold = @($c | Where-Object { $_.OnHold -gt 0 }).Count
-            Errori = [int](($c | Measure-Object Errori -Sum).Sum)
+            Errors = [int](($c | Measure-Object Errors -Sum).Sum)
         }
     }
 }
 
-Export-ModuleMember -Function Read-Registro, Get-RiepilogoCard, Get-RiepilogoSettimane, Get-InizioSettimana
+Export-ModuleMember -Function Read-Log, Get-CardSummary, Get-WeeksSummary, Get-WeekStart

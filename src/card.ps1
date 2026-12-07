@@ -29,36 +29,38 @@
 #           sue card vanno in develop una per una.
 #       -Feature <id>: crea la card come figlia della Feature (obbligatorio per User Story e Bug, D60). Si rifiuta se la Feature
 #           e Resolved, Closed o Removed, e, per una funzionalita D52 (con card di chiusura), se l'area e diversa.
+# Ponte (vincolo 1): i nomi italiani dei parametri restano come alias, perche' li usano la versione di prima che si aggiorna,
+# le attivita' pianificate gia' registrate e i brief dei ruoli. Si tolgono con una PR a parte, quando nessun PC e' piu' sulla versione italiana.
 param(
-    [Parameter(Position = 0)][string]$Comando,
-    [Parameter(Position = 1)][string]$Argomento,
-    [string]$Tipo, [string]$Titolo, [string]$Area, [string]$File,
+    [Alias('Comando')][Parameter(Position = 0)][string]$Command,
+    [Alias('Argomento')][Parameter(Position = 1)][string]$Argument,
+    [Alias('Tipo')][string]$Type, [Alias('Titolo')][string]$Title, [string]$Area, [string]$File,
     # con -File la lista "11,12" arriva come una stringa sola: si spezza qui
     [string[]]$Dopo,
-    [switch]$SenzaTest,
-    [switch]$ProvaUmana,
+    [Alias('SenzaTest')][switch]$NoTest,
+    [Alias('ProvaUmana')][switch]$HumanTest,
     [switch]$Bug,
-    [switch]$Raggruppa,
+    [Alias('Raggruppa')][switch]$Group,
     [int]$Feature
 )
 $ErrorActionPreference = 'Stop'
 
 # 'crea' e il solo comando che non usa ATTREZZI_CARD e ATTREZZI_RUOLO: lo lancia una sessione di design, mai un ruolo.
-if ($Comando -eq 'crea') {
+if ($Command -eq 'crea') {
     try {
         Import-Module (Join-Path $PSScriptRoot 'Card.psm1')
-        foreach ($p in 'Tipo', 'Titolo', 'Area', 'File') {
+        foreach ($p in 'Type', 'Title', 'Area', 'File') {
             if (-not $PSBoundParameters.ContainsKey($p)) { throw "manca -$p" }
         }
-        $opzioni = @{}
-        if ($PSBoundParameters.ContainsKey('Dopo')) { $opzioni.Dopo = [int[]]@($Dopo | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ }) }
-        if ($SenzaTest) { $opzioni.SenzaTest = $true }
-        if ($ProvaUmana) { $opzioni.ProvaUmana = $true }
-        if ($Bug) { $opzioni.Bug = $true }
-        if ($Raggruppa) { $opzioni.Raggruppa = $true }
-        if ($PSBoundParameters.ContainsKey('Feature')) { $opzioni.Feature = $Feature }
-        $c = New-Card -Tipo $Tipo -Titolo $Titolo -Area $Area -File $File @opzioni
-        if ($Tipo -eq 'Feature') { "Feature $($c.Id) creata: $(Get-AdoUrlCard -Id $c.Id). Card di chiusura $($c.Chiusura.Id): $(Get-AdoUrlCard -Id $c.Chiusura.Id)" }
+        $options = @{}
+        if ($PSBoundParameters.ContainsKey('Dopo')) { $options.Dopo = [int[]]@($Dopo | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ }) }
+        if ($NoTest) { $options.NoTest = $true }
+        if ($HumanTest) { $options.HumanTest = $true }
+        if ($Bug) { $options.Bug = $true }
+        if ($Group) { $options.Group = $true }
+        if ($PSBoundParameters.ContainsKey('Feature')) { $options.Feature = $Feature }
+        $c = New-Card -Type $Type -Title $Title -Area $Area -File $File @options
+        if ($Type -eq 'Feature') { "Feature $($c.Id) creata: $(Get-AdoUrlCard -Id $c.Id). Card di chiusura $($c.Closing.Id): $(Get-AdoUrlCard -Id $c.Closing.Id)" }
         else { "Card $($c.Id) creata: $(Get-AdoUrlCard -Id $c.Id)" }
         exit 0
     }
@@ -68,84 +70,84 @@ if ($Comando -eq 'crea') {
     }
 }
 
-$idTesto = $env:ATTREZZI_CARD
-$ruolo = $env:ATTREZZI_RUOLO
-if ([string]::IsNullOrWhiteSpace($idTesto) -or [string]::IsNullOrWhiteSpace($ruolo)) {
+$textId = $env:ATTREZZI_CARD
+$role = $env:ATTREZZI_RUOLO
+if ([string]::IsNullOrWhiteSpace($textId) -or [string]::IsNullOrWhiteSpace($role)) {
     [Console]::Error.WriteLine('card: mancano le variabili d''ambiente ATTREZZI_CARD e/o ATTREZZI_RUOLO (le imposta lo smistatore)')
     exit 1
 }
 $id = 0
-if (-not [int]::TryParse($idTesto, [ref]$id)) {
-    [Console]::Error.WriteLine("card: ATTREZZI_CARD non e un numero: '$idTesto'")
+if (-not [int]::TryParse($textId, [ref]$id)) {
+    [Console]::Error.WriteLine("card: ATTREZZI_CARD non e un numero: '$textId'")
     exit 1
 }
 
-if ($Comando -in 'commenta', 'criteri', 'crea-task', 'senza-test', 'prova-umana', 'titolo-pr', 'deploy', 'correzione') {
-    if ($Argomento) {
-        [Console]::Error.WriteLine("card: il testo di '$Comando' non va passato come argomento: usa stdin (il testo, poi | card.ps1 $Comando)")
+if ($Command -in 'commenta', 'criteri', 'crea-task', 'senza-test', 'prova-umana', 'titolo-pr', 'deploy', 'correzione') {
+    if ($Argument) {
+        [Console]::Error.WriteLine("card: il testo di '$Command' non va passato come argomento: usa stdin (il testo, poi | card.ps1 $Command)")
         exit 1
     }
 }
 
 try {
     Import-Module (Join-Path $PSScriptRoot 'Card.psm1')
-    switch ($Comando) {
+    switch ($Command) {
         'leggi' {
-            $taskSessione = 0
-            [void][int]::TryParse($env:ATTREZZI_TASK, [ref]$taskSessione)
-            Read-Card -Id $id -TaskSessione $taskSessione
+            $taskSession = 0
+            [void][int]::TryParse($env:ATTREZZI_TASK, [ref]$taskSession)
+            Read-Card -Id $id -TaskSession $taskSession
         }
         'commenta' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            if ([string]::IsNullOrWhiteSpace($testo)) { throw 'manca il testo del commento (va dato su stdin)' }
-            [void](Add-CardCommento -Id $id -Ruolo $ruolo -Testo $testo)
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            if ([string]::IsNullOrWhiteSpace($text)) { throw 'manca il testo del commento (va dato su stdin)' }
+            [void](Add-CardComment -Id $id -Role $role -Text $text)
             'Commento aggiunto.'
         }
         'criteri' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            if ([string]::IsNullOrWhiteSpace($testo)) { throw 'manca il testo dei criteri (va dato su stdin)' }
-            [void](Set-CardCriteri -Id $id -Ruolo $ruolo -Testo $testo)
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            if ([string]::IsNullOrWhiteSpace($text)) { throw 'manca il testo dei criteri (va dato su stdin)' }
+            [void](Set-CardCriteria -Id $id -Role $role -Text $text)
             'Criteri aggiornati.'
         }
         'sposta' {
-            if (-not $Argomento) { throw 'manca la chiave dello stato' }
-            [void](Move-Card -Id $id -Ruolo $ruolo -Stato $Argomento)
-            "Card spostata in '$Argomento'."
+            if (-not $Argument) { throw 'manca la chiave dello stato' }
+            [void](Move-Card -Id $id -Role $role -State $Argument)
+            "Card spostata in '$Argument'."
         }
         'crea-task' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            if ([string]::IsNullOrWhiteSpace($testo)) { throw 'manca il testo dei task (va dato su stdin)' }
-            $creati = @(New-CardTask -Id $id -Ruolo $ruolo -Testo $testo)
-            "Creati $($creati.Count) task, nell'ordine: $((@($creati | ForEach-Object { "#$($_.Id)" })) -join ', ')."
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            if ([string]::IsNullOrWhiteSpace($text)) { throw 'manca il testo dei task (va dato su stdin)' }
+            $created = @(New-CardTask -Id $id -Role $role -Text $text)
+            "Creati $($created.Count) task, nell'ordine: $((@($created | ForEach-Object { "#$($_.Id)" })) -join ', ')."
         }
-        'chiudi-task' { Close-CardTask -Id $id -Ruolo $ruolo -TaskSessione $env:ATTREZZI_TASK -TaskRichiesto $Argomento }
+        'chiudi-task' { Close-CardTask -Id $id -Role $role -TaskSession $env:ATTREZZI_TASK -TaskRequested $Argument }
         'senza-test' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            [void](Set-CardSenzaTest -Id $id -Ruolo $ruolo -Motivo $testo)
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            [void](Set-CardNoTest -Id $id -Role $role -Reason $text)
             'Niente prova in Test: tag aggiunto e motivo scritto sulla card.'
         }
         'prova-umana' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            [void](Set-CardProvaUmana -Id $id -Ruolo $ruolo -Motivo $testo)
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            [void](Set-CardHumanTest -Id $id -Role $role -Reason $text)
             'Prova di una persona richiesta: tag human-test aggiunto e motivo scritto sulla card.'
         }
         'titolo-pr' {
-            $testo = ([Console]::In.ReadToEnd()).Trim()
-            Set-CardTitoloPr -Id $id -Ruolo $ruolo -Titolo $testo
+            $text = ([Console]::In.ReadToEnd()).Trim()
+            Set-CardPrTitle -Id $id -Role $role -Title $text
         }
         'descrizione-pr' {
             if (-not $PSBoundParameters.ContainsKey('File')) { throw 'manca -File con la descrizione in markdown' }
-            Set-CardDescrizionePr -Id $id -Ruolo $ruolo -File $File
+            Set-CardPrDescription -Id $id -Role $role -File $File
         }
         'deploy' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            Set-CardDeploy -Id $id -Ruolo $ruolo -Testo $testo
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            Set-CardDeploy -Id $id -Role $role -Text $text
         }
         'correzione' {
-            $testo = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
-            Add-CardCorrezione -Id $id -Ruolo $ruolo -Testo $testo
+            $text = ([Console]::In.ReadToEnd()).TrimEnd("`r", "`n")
+            Add-CardCorrection -Id $id -Role $role -Text $text
         }
-        default { throw "comando sconosciuto: '$Comando' (leggi | commenta | criteri | sposta | crea-task | chiudi-task | senza-test | prova-umana | titolo-pr | descrizione-pr | deploy | correzione)" }
+        default { throw "comando sconosciuto: '$Command' (leggi | commenta | criteri | sposta | crea-task | chiudi-task | senza-test | prova-umana | titolo-pr | descrizione-pr | deploy | correzione)" }
     }
 }
 catch {

@@ -19,105 +19,105 @@ Import-Module (Join-Path $PSScriptRoot 'Comune.psm1') -Global
 # (Get-SessioniVista). $Coda: righe con Id, Ruolo, Titolo (Get-ModelloVista). $Stato: stato.json (chiave = id della card, come
 # stringa). $Adesso: l'ora del disegno, in UTC. $FinestraMinuti: per quanti minuti dopo la fine della sessione di A la consegna
 # resta visibile.
-function Get-PostazioniUfficio {
+function Get-OfficeStations {
     [CmdletBinding()]
     param(
-        [string[]]$Ruoli,
-        [object[]]$InCorso = @(),
-        [object[]]$Coda = @(),
-        [hashtable]$Stato = @{},
-        [datetime]$Adesso,
-        [int]$FinestraMinuti = 60
+        [string[]]$Roles,
+        [object[]]$InProgress = @(),
+        [object[]]$Queue = @(),
+        [hashtable]$State = @{},
+        [datetime]$Now,
+        [int]$WindowMinutes = 60
     )
-    $ruoliOk = @($Ruoli)
-    $sessioniPer = @{}                       # ruolo -> id delle card su cui siede, in ordine
-    foreach ($r in $ruoliOk) { $sessioniPer[$r] = @() }
-    $titoli = @{}                            # id card -> titolo
-    $lavoratore = @{}                        # id card -> ruolo che la lavora adesso (sessione) o la prende (coda)
-    foreach ($s in @($InCorso | Sort-Object { [int](Get-Campo $_ 'Id') })) {
-        $r = [string](Get-Campo $s 'Ruolo'); $k = "$(Get-Campo $s 'Id')"
-        $titoli[$k] = Get-Campo $s 'Titolo'
-        if ($r -notin $ruoliOk) { continue }
-        if (-not $sessioniPer.ContainsKey($r)) { $sessioniPer[$r] = @() }
-        $sessioniPer[$r] += [int]$k
-        $lavoratore[$k] = $r
+    $okRoles = @($Roles)
+    $sessionsFor = @{}                       # ruolo -> id delle card su cui siede, in ordine
+    foreach ($r in $okRoles) { $sessionsFor[$r] = @() }
+    $titles = @{}                            # id card -> titolo
+    $worker = @{}                        # id card -> ruolo che la lavora adesso (sessione) o la prende (coda)
+    foreach ($s in @($InProgress | Sort-Object { [int](Get-Field $_ 'Id') })) {
+        $r = [string](Get-Field $s 'Role'); $k = "$(Get-Field $s 'Id')"
+        $titles[$k] = Get-Field $s 'Title'
+        if ($r -notin $okRoles) { continue }
+        if (-not $sessionsFor.ContainsKey($r)) { $sessionsFor[$r] = @() }
+        $sessionsFor[$r] += [int]$k
+        $worker[$k] = $r
     }
-    foreach ($c in @($Coda)) {
-        $k = "$(Get-Campo $c 'Id')"
-        if (-not $titoli.ContainsKey($k)) { $titoli[$k] = Get-Campo $c 'Titolo' }
-        if (-not $lavoratore.ContainsKey($k)) { $lavoratore[$k] = [string](Get-Campo $c 'Ruolo') }
+    foreach ($c in @($Queue)) {
+        $k = "$(Get-Field $c 'Id')"
+        if (-not $titles.ContainsKey($k)) { $titles[$k] = Get-Field $c 'Title' }
+        if (-not $worker.ContainsKey($k)) { $worker[$k] = [string](Get-Field $c 'Role') }
     }
 
     # le consegne: in ordine di card, una per card; un ruolo gia in una consegna non ne apre un'altra
-    $consegne = @()
-    $impegnato = @{}
-    foreach ($k in @($lavoratore.Keys | Sort-Object { [int]$_ })) {
-        $b = $lavoratore[$k]
-        if ($b -notin $ruoliOk) { continue }
-        $sc = Get-Campo $Stato $k
-        $a = [string](Get-Campo $sc 'ultimoRuolo')
-        if ($a -eq '' -or $a -eq $b -or $a -notin $ruoliOk) { continue }
-        $fine = ConvertTo-DataUtc (Get-Campo (Get-Campo (Get-Campo $sc 'ultimaSessione') $a) 'fine')
-        if ($null -eq $fine) { continue }
-        if (($Adesso - $fine).TotalMinutes -gt $FinestraMinuti) { continue }
-        if ($impegnato.ContainsKey($a) -or $impegnato.ContainsKey($b)) { continue }
+    $deliveries = @()
+    $busy = @{}
+    foreach ($k in @($worker.Keys | Sort-Object { [int]$_ })) {
+        $b = $worker[$k]
+        if ($b -notin $okRoles) { continue }
+        $sc = Get-Field $State $k
+        $a = [string](Get-Field $sc 'lastRole')
+        if ($a -eq '' -or $a -eq $b -or $a -notin $okRoles) { continue }
+        $end = ConvertTo-DataUtc (Get-Field (Get-Field (Get-Field $sc 'lastSession') $a) 'end')
+        if ($null -eq $end) { continue }
+        if (($Now - $end).TotalMinutes -gt $WindowMinutes) { continue }
+        if ($busy.ContainsKey($a) -or $busy.ContainsKey($b)) { continue }
         # ognuno dei due puo lasciare il suo PC solo se non siede su un'altra card
-        if (@($sessioniPer[$a] | Where-Object { $_ -ne [int]$k }).Count -gt 0) { continue }
-        if (@($sessioniPer[$b] | Where-Object { $_ -ne [int]$k }).Count -gt 0) { continue }
-        $impegnato[$a] = $true; $impegnato[$b] = $true
-        $consegne += [pscustomobject]@{ Id = [int]$k; Titolo = $titoli[$k]; Da = $a; A = $b }
+        if (@($sessionsFor[$a] | Where-Object { $_ -ne [int]$k }).Count -gt 0) { continue }
+        if (@($sessionsFor[$b] | Where-Object { $_ -ne [int]$k }).Count -gt 0) { continue }
+        $busy[$a] = $true; $busy[$b] = $true
+        $deliveries += [pscustomobject]@{ Id = [int]$k; Title = $titles[$k]; From = $a; To = $b }
     }
 
-    $personaggi = @(foreach ($r in $ruoliOk) {
-        $ids = @($sessioniPer[$r])
-        $seduto = if ($ids.Count -gt 0) { $ids[0] } else { $null }
-        $posto = [pscustomobject]@{
-            Ruolo = $r; Posto = 'caffe'; Id = $null; Titolo = $null; Task = $null; Altre = 0; Con = $null; Fumetto = $null; Verso = $null
+    $characters = @(foreach ($r in $okRoles) {
+        $ids = @($sessionsFor[$r])
+        $seated = if ($ids.Count -gt 0) { $ids[0] } else { $null }
+        $slot = [pscustomobject]@{
+            Role = $r; Slot = 'caffe'; Id = $null; Title = $null; Task = $null; Others = 0; Con = $null; Balloon = $null; Direction = $null
         }
-        if ($null -ne $seduto) {
-            $posto.Posto = 'pc'; $posto.Id = $seduto; $posto.Titolo = $titoli["$seduto"]
-            $posto.Altre = $ids.Count - 1
-            $sessione = @($InCorso | Where-Object { [int](Get-Campo $_ 'Id') -eq $seduto })[0]
-            $posto.Task = Get-Campo $sessione 'Task'
+        if ($null -ne $seated) {
+            $slot.Slot = 'pc'; $slot.Id = $seated; $slot.Title = $titles["$seated"]
+            $slot.Others = $ids.Count - 1
+            $session = @($InProgress | Where-Object { [int](Get-Field $_ 'Id') -eq $seated })[0]
+            $slot.Task = Get-Field $session 'Task'
         }
-        $posto
+        $slot
     })
 
     # ogni parte di una consegna: chi siede sulla card resta al PC con l'altro accanto, l'altro va a parlare
-    foreach ($c in $consegne) {
-        $coppia = @(@{ Chi = $c.Da; Con = $c.A; Verso = 'da' }, @{ Chi = $c.A; Con = $c.Da; Verso = 'a' })
-        foreach ($x in $coppia) {
-            $p = @($personaggi | Where-Object Ruolo -eq $x.Chi)[0]
-            $p.Con = $x.Con; $p.Verso = $x.Verso
-            $p.Fumetto = "#$($c.Id) $($c.Titolo)"
-            if ($p.Posto -eq 'pc' -and $p.Id -eq $c.Id) { continue }
-            $p.Posto = 'parla'; $p.Id = $c.Id; $p.Titolo = $c.Titolo; $p.Task = $null; $p.Altre = 0
+    foreach ($c in $deliveries) {
+        $pair = @(@{ Who = $c.From; Con = $c.To; Direction = 'da' }, @{ Who = $c.To; Con = $c.From; Direction = 'a' })
+        foreach ($x in $pair) {
+            $p = @($characters | Where-Object Role -eq $x.Who)[0]
+            $p.Con = $x.Con; $p.Direction = $x.Direction
+            $p.Balloon = "#$($c.Id) $($c.Title)"
+            if ($p.Slot -eq 'pc' -and $p.Id -eq $c.Id) { continue }
+            $p.Slot = 'parla'; $p.Id = $c.Id; $p.Title = $c.Title; $p.Task = $null; $p.Others = 0
         }
     }
 
-    [pscustomobject]@{ Personaggi = $personaggi; Passaggi = $consegne }
+    [pscustomobject]@{ Characters = $characters; Passes = $deliveries }
 }
 
 # Le colonne della bacheca a muro: le fasi di una card sulla board, nell'ordine del flusso. La chiave e quella di Get-ChiaveStato
 # (config/stati.json); titolo e sigla (al massimo 5 lettere, la bacheca disegna in pixel) sono solo il nome da mostrare.
-$script:ColonneBacheca = @(
-    @{ chiave = 'nuova'; titolo = 'Nuove'; sigla = 'NEW' }
-    @{ chiave = 'daChiarire'; titolo = 'Da chiarire'; sigla = 'CHIAR' }
-    @{ chiave = 'pronto'; titolo = 'Pronte da sviluppare'; sigla = 'PRONT' }
-    @{ chiave = 'inSviluppo'; titolo = 'In sviluppo'; sigla = 'DEV' }
-    @{ chiave = 'inRevisione'; titolo = 'In revisione'; sigla = 'REV' }
-    @{ chiave = 'inDeployTest'; titolo = 'Deploy in Test'; sigla = 'DEPL' }
-    @{ chiave = 'inCollaudo'; titolo = 'Collaudo automatico'; sigla = 'COLL' }
-    @{ chiave = 'inProvaUmana'; titolo = 'Prova in Test'; sigla = 'TEST' }
-    @{ chiave = 'daUnire'; titolo = 'Da unire'; sigla = 'MERGE' }
-    @{ chiave = 'daDeployTest'; titolo = 'Da deployare in Test'; sigla = 'DTEST' }
-    @{ chiave = 'daRilasciare'; titolo = 'Da rilasciare'; sigla = 'REL' }
+$script:BoardColumns = @(
+    @{ key = 'new'; title = 'Nuove'; abbreviation = 'NEW' }
+    @{ key = 'needsClarification'; title = 'Da chiarire'; abbreviation = 'CHIAR' }
+    @{ key = 'readyToDevelop'; title = 'Pronte da sviluppare'; abbreviation = 'PRONT' }
+    @{ key = 'inDevelopment'; title = 'In sviluppo'; abbreviation = 'DEV' }
+    @{ key = 'inReview'; title = 'In revisione'; abbreviation = 'REV' }
+    @{ key = 'deployingToTest'; title = 'Deploy in Test'; abbreviation = 'DEPL' }
+    @{ key = 'automatedTest'; title = 'Collaudo automatico'; abbreviation = 'COLL' }
+    @{ key = 'humanTest'; title = 'Prova in Test'; abbreviation = 'TEST' }
+    @{ key = 'readyToMerge'; title = 'Da unire'; abbreviation = 'MERGE' }
+    @{ key = 'readyToDeployTest'; title = 'Da deployare in Test'; abbreviation = 'DTEST' }
+    @{ key = 'readyToRelease'; title = 'Da rilasciare'; abbreviation = 'REL' }
 )
 
 # Chi consegna e chi riceve: avanti se il ricevente sta dopo nel flusso, indietro se sta prima (un rimando), laterale se uno dei due
 # non e nel flusso (il mentore): la direzione non si inventa.
-function Get-VersoConsegna([string]$Da, [string]$A, [string[]]$Flusso) {
-    $i = [array]::IndexOf(@($Flusso), $Da); $j = [array]::IndexOf(@($Flusso), $A)
+function Get-DeliveryDirection([string]$Da, [string]$A, [string[]]$Flow) {
+    $i = [array]::IndexOf(@($Flow), $Da); $j = [array]::IndexOf(@($Flow), $A)
     if ($i -lt 0 -or $j -lt 0) { return 'laterale' }
     if ($j -gt $i) { 'avanti' } else { 'indietro' }
 }
@@ -125,68 +125,68 @@ function Get-VersoConsegna([string]$Da, [string]$A, [string[]]$Flusso) {
 # La quota come la mostra la pagina. $Quota e il riepilogo che la vista calcola per la sua riga quota (Get-RiepilogoQuota in Decisioni:
 # Blocco, Uso, Soglia EFFETTIVA, DaOverride, IgnoraRiserva), piu Letta: il quota.json letto, per sapere di quale finestra e la pausa per il limite: l'ufficio e la vista dicono la stessa cosa perche leggono lo stesso dato.
 # La regola del blocco e della soglia sta in Decisioni: qui non si ricalcola, si traduce.
-function Get-QuotaUfficio($Quota) {
-    $b = Get-Campo $Quota 'Blocco'
-    $uso = Get-Campo $Quota 'Uso'; $soglia = Get-Campo $Quota 'Soglia'
+function Get-OfficeQuota($Quota) {
+    $b = Get-Field $Quota 'Block'
+    $usage = Get-Field $Quota 'Usage'; $threshold = Get-Field $Quota 'Threshold'
     # la soglia alzata dalla vista e la riserva ignorata fino al reset: la pagina li dice, non li deduce
-    $alzata = [bool](Get-Campo $Quota 'DaOverride'); $ignorata = [bool](Get-Campo $Quota 'IgnoraRiserva')
+    $raised = [bool](Get-Field $Quota 'DaOverride'); $ignored = [bool](Get-Field $Quota 'IgnoreReserve')
     if ($null -ne $b) {
-        $causa = [string](Get-Campo $b 'Causa')
-        $stato = if ($causa -eq 'riserva') { 'riserva' } else { 'limite' }
-        $fino = Get-Campo $b 'Fino'
-        if ($null -ne (Get-Campo $b 'Uso')) { $uso = Get-Campo $b 'Uso' }
-        if ($null -ne (Get-Campo $b 'Soglia')) { $soglia = Get-Campo $b 'Soglia' }
+        $cause = [string](Get-Field $b 'Cause')
+        $state = if ($cause -eq 'riserva') { 'riserva' } else { 'limite' }
+        $fino = Get-Field $b 'Fino'
+        if ($null -ne (Get-Field $b 'Usage')) { $usage = Get-Field $b 'Usage' }
+        if ($null -ne (Get-Field $b 'Threshold')) { $threshold = Get-Field $b 'Threshold' }
         # la pausa per il limite: di quale finestra (quota.json, finestraPausa) e quanto e usata. Senza il dato non si inventa: null.
-        $finestra = $null; $usoFinestra = $null
+        $window = $null; $windowUsage = $null
         # D60: la soglia delle 5 ore ferma come una pausa della finestra di 5 ore, con l'uso della finestra
-        if ($causa -eq 'cinqueOre') { $finestra = 'cinqueOre'; $usoFinestra = Get-Campo $b 'Uso' }
-        elseif ($stato -eq 'limite') {
-            $letta = Get-Campo $Quota 'Letta'
-            $f = switch ([string](Get-Campo $letta 'finestraPausa')) { 'five_hour' { 'cinqueOre' } 'seven_day' { 'settimana' } default { $null } }
+        if ($cause -eq 'cinqueOre') { $window = 'cinqueOre'; $windowUsage = Get-Field $b 'Usage' }
+        elseif ($state -eq 'limite') {
+            $read = Get-Field $Quota 'Read'
+            $f = switch ([string](Get-Field $read 'pauseWindow')) { 'five_hour' { 'cinqueOre' } 'seven_day' { 'settimana' } default { $null } }
             if ($f) {
-                $finestra = $f
-                $usoFinestra = Get-Campo (Get-Campo $letta $(if ($f -eq 'cinqueOre') { 'fiveHour' } else { 'sevenDay' })) 'utilization'
+                $window = $f
+                $windowUsage = Get-Field (Get-Field $read $(if ($f -eq 'cinqueOre') { 'fiveHour' } else { 'sevenDay' })) 'utilization'
             }
         }
-        return [pscustomobject][ordered]@{ stato = $stato; uso = $uso; soglia = $soglia; fino = $fino; alzata = $alzata; ignorata = $ignorata; finestra = $finestra; usoFinestra = $usoFinestra }
+        return [pscustomobject][ordered]@{ state = $state; usage = $usage; threshold = $threshold; fino = $fino; raised = $raised; ignored = $ignored; window = $window; windowUsage = $windowUsage }
     }
-    [pscustomobject][ordered]@{ stato = $(if ($null -eq $uso) { 'sconosciuta' } else { 'libera' }); uso = $uso; soglia = $soglia; fino = $null; alzata = $alzata; ignorata = $ignorata; finestra = $null; usoFinestra = $null }
+    [pscustomobject][ordered]@{ state = $(if ($null -eq $usage) { 'sconosciuta' } else { 'libera' }); usage = $usage; threshold = $threshold; fino = $null; raised = $raised; ignored = $ignored; window = $null; windowUsage = $null }
 }
 
 # Una sessione in corso come la mostra la pagina: card (id, titolo, link), task, da quanti minuti e i token usati (se letti).
-function ConvertTo-SessioneUfficio($S) {
-    $usati = [int64](Get-Campo $S 'Token')
-    $testoUsati = $(if ($usati -gt 0) { Get-Campo $S 'TokenTesto' } else { $null })
+function ConvertTo-OfficeSession($S) {
+    $used = [int64](Get-Field $S 'Token')
+    $usedText = $(if ($used -gt 0) { Get-Field $S 'TokenText' } else { $null })
     [pscustomobject][ordered]@{
-        id = [int](Get-Campo $S 'Id'); titolo = (Get-Campo $S 'Titolo'); urlCard = (Get-Campo $S 'UrlCard')
-        task = (Get-Campo $S 'Task'); titoloTask = (Get-Campo $S 'TitoloTask'); minuti = (Get-Campo $S 'Minuti')
-        tokenTesto = $testoUsati
-        tokenUsati = $usati
+        id = [int](Get-Field $S 'Id'); title = (Get-Field $S 'Title'); urlCard = (Get-Field $S 'UrlCard')
+        task = (Get-Field $S 'Task'); taskTitle = (Get-Field $S 'TaskTitle'); minutes = (Get-Field $S 'Minutes')
+        tokenText = $usedText
+        usedTokens = $used
     }
 }
 
 # La Pasqua dell'anno, nel calendario gregoriano (l'algoritmo anonimo di Meeus/Jones/Butcher): la data cambia ogni anno.
-function Get-PasquaUfficio([int]$Anno) {
-    $a = $Anno % 19; $b = [math]::Floor($Anno / 100); $c = $Anno % 100
+function Get-OfficeEaster([int]$Year) {
+    $a = $Year % 19; $b = [math]::Floor($Year / 100); $c = $Year % 100
     $d = [math]::Floor($b / 4); $e = $b % 4; $f = [math]::Floor(($b + 8) / 25); $g = [math]::Floor(($b - $f + 1) / 3)
     $h = (19 * $a + $b - $d - $g + 15) % 30; $i = [math]::Floor($c / 4); $k = $c % 4
     $l = (32 + 2 * $e + 2 * $i - $h - $k) % 7; $m = [math]::Floor(($a + 11 * $h + 22 * $l) / 451)
-    $mese = [math]::Floor(($h + $l - 7 * $m + 114) / 31); $giorno = (($h + $l - 7 * $m + 114) % 31) + 1
-    [datetime]::new($Anno, [int]$mese, [int]$giorno)
+    $month = [math]::Floor(($h + $l - 7 * $m + 114) / 31); $day = (($h + $l - 7 * $m + 114) % 31) + 1
+    [datetime]::new($Year, [int]$month, [int]$day)
 }
 
 # La stagione e la festa di un giorno, per il paesaggio fuori dalla finestra e le decorazioni dell'ufficio. Conta il giorno, non l'ora.
 #  stagione: quella meteorologica (inverno dicembre-febbraio, primavera marzo-maggio, estate giugno-agosto, autunno settembre-novembre);
 #  festa: 'natale' dal 1 dicembre al 15 gennaio, 'pasqua' dalla domenica delle Palme a Pasquetta, altrimenti $null. L'estate non e una
 #  festa: le sue decorazioni seguono la stagione.
-function Get-StagioneUfficio([datetime]$Data) {
-    $giorno = $Data.Date
-    $stagione = switch ($giorno.Month) { { $_ -in 12, 1, 2 } { 'inverno' } { $_ -in 3, 4, 5 } { 'primavera' } { $_ -in 6, 7, 8 } { 'estate' } default { 'autunno' } }
-    $pasqua = Get-PasquaUfficio $giorno.Year
-    $festa = if ($giorno.Month -eq 12 -or ($giorno.Month -eq 1 -and $giorno.Day -le 15)) { 'natale' }
-        elseif ($giorno -ge $pasqua.AddDays(-7) -and $giorno -le $pasqua.AddDays(1)) { 'pasqua' }
+function Get-OfficeSeason([datetime]$Data) {
+    $day = $Data.Date
+    $season = switch ($day.Month) { { $_ -in 12, 1, 2 } { 'inverno' } { $_ -in 3, 4, 5 } { 'primavera' } { $_ -in 6, 7, 8 } { 'estate' } default { 'autunno' } }
+    $easter = Get-OfficeEaster $day.Year
+    $holiday = if ($day.Month -eq 12 -or ($day.Month -eq 1 -and $day.Day -le 15)) { 'natale' }
+        elseif ($day -ge $easter.AddDays(-7) -and $day -le $easter.AddDays(1)) { 'pasqua' }
         else { $null }
-    [pscustomobject][ordered]@{ stagione = $stagione; festa = $festa }
+    [pscustomobject][ordered]@{ season = $season; holiday = $holiday }
 }
 
 # Tutto cio che la pagina dell'ufficio mostra come vero, in un oggetto che si scrive in JSON (ufficio.json e l'incorporato nella
@@ -196,91 +196,91 @@ function Get-StagioneUfficio([datetime]$Data) {
 #  Prossimo; InGiro $null se non si sa), $ErroreAdo (testo; con un errore la coda, le voci per Titolare e la bacheca non si conoscono).
 # calendario: la stagione e la festa del giorno (Get-StagioneUfficio), per il paesaggio e le decorazioni.
 # Il resto della pagina (la pausa, le chiacchiere) non e dato: non passa di qui e non ha un id di card.
-function Get-ModelloUfficio {
+function Get-OfficeModel {
     [CmdletBinding()]
     param(
-        [string[]]$Ruoli, [string[]]$Flusso,
-        [object[]]$InCorso = @(), [object[]]$Coda = @(), [object[]]$Agenti = @(), $Operatore = $null,
-        [hashtable]$Stato = @{}, [datetime]$Adesso, $Quota = $null, $Smistatore = $null, [string]$ErroreAdo = '',
-        [int]$Secondi = 5, [int]$FinestraMinuti = 60
+        [string[]]$Roles, [string[]]$Flow,
+        [object[]]$InProgress = @(), [object[]]$Queue = @(), [object[]]$Agents = @(), $Operator = $null,
+        [hashtable]$State = @{}, [datetime]$Now, $Quota = $null, $Dispatcher = $null, [string]$AdoError = '',
+        [int]$Seconds = 5, [int]$WindowMinutes = 60
     )
-    $adessoUtc = $Adesso.ToUniversalTime()
+    $utcNow = $Now.ToUniversalTime()
     # i personaggi stanno nell'ordine del flusso, poi gli altri ruoli nell'ordine della configurazione
-    $ordine = @(@($Flusso | Where-Object { $_ -in $Ruoli }) + @($Ruoli | Where-Object { $_ -notin $Flusso }))
-    $postazioni = Get-PostazioniUfficio -Ruoli $ordine -InCorso $InCorso -Coda $Coda -Stato $Stato -Adesso $adessoUtc -FinestraMinuti $FinestraMinuti
+    $order = @(@($Flow | Where-Object { $_ -in $Roles }) + @($Roles | Where-Object { $_ -notin $Flow }))
+    $stations = Get-OfficeStations -Roles $order -InProgress $InProgress -Queue $Queue -State $State -Now $utcNow -WindowMinutes $WindowMinutes
 
     # una persona per sessione: la prima (card piu piccola) e il personaggio del ruolo alla sua scrivania, le altre siedono al tavolo
     # dei portatili (altreSessioni). Stesso dato per tutte, dalla stessa funzione.
-    $altreSessioni = @()
-    $personaggi = @(foreach ($r in $ordine) {
-        $mie = @($InCorso | Where-Object { [string](Get-Campo $_ 'Ruolo') -eq $r } | Sort-Object { [int](Get-Campo $_ 'Id') })
-        $sessione = $null
-        if ($mie.Count -gt 0) {
-            $sessione = ConvertTo-SessioneUfficio $mie[0]
-            $sessione | Add-Member -NotePropertyName altre -NotePropertyValue ($mie.Count - 1)
-            foreach ($s in @($mie | Select-Object -Skip 1)) {
-                $altra = ConvertTo-SessioneUfficio $s
-                $altra | Add-Member -NotePropertyName ruolo -NotePropertyValue $r
-                $altreSessioni += $altra
+    $otherSessions = @()
+    $characters = @(foreach ($r in $order) {
+        $my = @($InProgress | Where-Object { [string](Get-Field $_ 'Role') -eq $r } | Sort-Object { [int](Get-Field $_ 'Id') })
+        $session = $null
+        if ($my.Count -gt 0) {
+            $session = ConvertTo-OfficeSession $my[0]
+            $session | Add-Member -NotePropertyName others -NotePropertyValue ($my.Count - 1)
+            foreach ($s in @($my | Select-Object -Skip 1)) {
+                $other = ConvertTo-OfficeSession $s
+                $other | Add-Member -NotePropertyName role -NotePropertyValue $r
+                $otherSessions += $other
             }
         }
-        $agente = $Agenti | Where-Object { [string](Get-Campo $_ 'Ruolo') -eq $r } | Select-Object -First 1
-        $attese = @(if ($agente) { @(Get-Campo $agente 'Coda') | Where-Object { $null -ne $_ } })
+        $agent = $Agents | Where-Object { [string](Get-Field $_ 'Role') -eq $r } | Select-Object -First 1
+        $holds = @(if ($agent) { @(Get-Field $agent 'Queue') | Where-Object { $null -ne $_ } })
         [pscustomobject][ordered]@{
-            ruolo = $r; sessione = $sessione; codaTotale = $attese.Count
-            coda = @($attese | ForEach-Object { [pscustomobject][ordered]@{ id = [int](Get-Campo $_ 'Id'); titolo = (Get-Campo $_ 'Titolo'); urlCard = (Get-Campo $_ 'UrlCard') } })
+            role = $r; session = $session; totalQueue = $holds.Count
+            coda = @($holds | ForEach-Object { [pscustomobject][ordered]@{ id = [int](Get-Field $_ 'Id'); title = (Get-Field $_ 'Title'); urlCard = (Get-Field $_ 'UrlCard') } })
         }
     })
 
-    $consegne = @(foreach ($c in @($postazioni.Passaggi)) {
-        $riga = (@($InCorso) + @($Coda) | Where-Object { $null -ne $_ -and [int](Get-Campo $_ 'Id') -eq $c.Id } | Select-Object -First 1)
+    $deliveries = @(foreach ($c in @($stations.Passes)) {
+        $line = (@($InProgress) + @($Queue) | Where-Object { $null -ne $_ -and [int](Get-Field $_ 'Id') -eq $c.Id } | Select-Object -First 1)
         [pscustomobject][ordered]@{
-            id = $c.Id; titolo = $c.Titolo; urlCard = (Get-Campo $riga 'UrlCard'); da = $c.Da; a = $c.A; verso = (Get-VersoConsegna $c.Da $c.A $Flusso)
+            id = $c.Id; title = $c.Title; urlCard = (Get-Field $line 'UrlCard'); from = $c.From; to = $c.To; direction = (Get-DeliveryDirection $c.From $c.To $Flow)
         }
     })
 
-    $fermi = @(if ($Operatore) { @(Get-Campo $Operatore 'Fermano') | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-Campo $_ 'Id') } })
-    $voci = @(if ($Operatore) { (@(Get-Campo $Operatore 'Fermano') + @(Get-Campo $Operatore 'NonFermano')) | Where-Object { $null -ne $_ } })
-    $daFareTu = @(foreach ($v in $voci) {
+    $stopped = @(if ($Operator) { @(Get-Field $Operator 'Stop') | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-Field $_ 'Id') } })
+    $entries = @(if ($Operator) { (@(Get-Field $Operator 'Stop') + @(Get-Field $Operator 'NotStop')) | Where-Object { $null -ne $_ } })
+    $forYouToDo = @(foreach ($v in $entries) {
         [pscustomobject][ordered]@{
-            id = [int](Get-Campo $v 'Id'); titolo = (Get-Campo $v 'Titolo'); urlCard = (Get-Campo $v 'UrlCard')
-            verbo = (Get-Campo $v 'Verbo'); testo = (Get-Campo $v 'Testo'); ferma = ([int](Get-Campo $v 'Id') -in $fermi)
+            id = [int](Get-Field $v 'Id'); title = (Get-Field $v 'Title'); urlCard = (Get-Field $v 'UrlCard')
+            verb = (Get-Field $v 'Verb'); text = (Get-Field $v 'Text'); stops = ([int](Get-Field $v 'Id') -in $stopped)
         }
     })
 
     # la fila alla porta di Titolare: chi ha lavorato per ultimo una card FERMA su di lui (la vista le separa: Operatore.Fermano), se
     # non ha una sessione e non e gia in fila. Una card che aspetta Titolare senza fermare il flusso (rilascio, prova in Test) non mette
     # nessuno in fila: il lavoro di quel ruolo e finito, non e in attesa. Le voci restano tutte in daFareTu (i fogli sulla scrivania).
-    $conSessione = @($InCorso | ForEach-Object { [string](Get-Campo $_ 'Ruolo') })
-    $fila = @(); $inFila = @{}
-    foreach ($v in @($daFareTu | Where-Object ferma | Sort-Object id)) {
-        $ultimo = [string](Get-Campo (Get-Campo $Stato "$($v.id)") 'ultimoRuolo')
-        if ($ultimo -eq '' -or $ultimo -notin $ordine -or $ultimo -in $conSessione -or $inFila.ContainsKey($ultimo)) { continue }
-        $inFila[$ultimo] = $true
-        $fila += [pscustomobject][ordered]@{ ruolo = $ultimo; id = $v.id }
+    $withSession = @($InProgress | ForEach-Object { [string](Get-Field $_ 'Role') })
+    $lineup = @(); $inLineup = @{}
+    foreach ($v in @($forYouToDo | Where-Object stops | Sort-Object id)) {
+        $last = [string](Get-Field (Get-Field $State "$($v.id)") 'lastRole')
+        if ($last -eq '' -or $last -notin $order -or $last -in $withSession -or $inLineup.ContainsKey($last)) { continue }
+        $inLineup[$last] = $true
+        $lineup += [pscustomobject][ordered]@{ role = $last; id = $v.id }
     }
 
     # la bacheca: le card per colonna, ognuna una volta (le sessioni e la coda sono insiemi disgiunti in Get-ModelloVista). Senza la
     # lettura di Azure DevOps un conteggio sarebbe parziale, quindi non c'e.
     $board = $null
-    if (-not $ErroreAdo) {
-        $tutte = @(@($InCorso) + @($Coda) | Where-Object { $null -ne $_ })
-        $board = @(foreach ($col in $script:ColonneBacheca) {
+    if (-not $AdoError) {
+        $all = @(@($InProgress) + @($Queue) | Where-Object { $null -ne $_ })
+        $board = @(foreach ($column in $script:BoardColumns) {
             [pscustomobject][ordered]@{
-                chiave = $col.chiave; titolo = $col.titolo; sigla = $col.sigla
-                conteggio = @($tutte | Where-Object { [string](Get-Campo $_ 'Chiave') -eq $col.chiave }).Count
+                key = $column.key; title = $column.title; abbreviation = $column.abbreviation
+                count = @($all | Where-Object { [string](Get-Field $_ 'Key') -eq $column.key }).Count
             }
         })
     }
 
     [pscustomobject][ordered]@{
-        generata = $adessoUtc.ToString('o'); secondi = $Secondi; esempio = $false; erroreAdo = $ErroreAdo
-        personaggi = $personaggi; altreSessioni = @($altreSessioni); consegne = $consegne; daFareTu = @($(if ($ErroreAdo) { @() } else { $daFareTu })); fila = @($(if ($ErroreAdo) { @() } else { $fila }))
-        board = $board; quota = (Get-QuotaUfficio $Quota); calendario = (Get-StagioneUfficio $Adesso.ToLocalTime())
-        smistatore = [pscustomobject][ordered]@{
-            inGiro = (Get-Campo $Smistatore 'InGiro'); ultimoGiro = (Get-Campo $Smistatore 'Ultimo'); prossimoGiro = (Get-Campo $Smistatore 'Prossimo')
+        generated = $utcNow.ToString('o'); seconds = $Seconds; example = $false; adoError = $AdoError
+        characters = $characters; otherSessions = @($otherSessions); deliveries = $deliveries; forYouToDo = @($(if ($AdoError) { @() } else { $forYouToDo })); lineup = @($(if ($AdoError) { @() } else { $lineup }))
+        board = $board; quota = (Get-OfficeQuota $Quota); calendar = (Get-OfficeSeason $Now.ToLocalTime())
+        dispatcher = [pscustomobject][ordered]@{
+            inCycle = (Get-Field $Dispatcher 'InCycle'); lastCycle = (Get-Field $Dispatcher 'Last'); nextCycle = (Get-Field $Dispatcher 'Next')
         }
     }
 }
 
-Export-ModuleMember -Function Get-PostazioniUfficio, Get-ModelloUfficio, Get-StagioneUfficio, Get-PasquaUfficio
+Export-ModuleMember -Function Get-OfficeStations, Get-OfficeModel, Get-OfficeSeason, Get-OfficeEaster

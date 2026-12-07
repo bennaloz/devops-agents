@@ -6,16 +6,16 @@
 # li usa va isolato allo stesso modo.
 Describe 'I test non leggono la cartella dati vera (D53)' {
     BeforeAll {
-        $script:ChiamanoLaConfig = @(Get-ChildItem $PSScriptRoot -Filter '*.Tests.ps1' | Where-Object { $_.Name -ne 'DatiIsolati.Tests.ps1' } | Where-Object {
-            $righe = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' -and $_ -notmatch '^\s*Mock ' })
-            @($righe | Where-Object { $_ -match '(=|\(|^|\{|;|\|)\s*Get-Config(Supervisore)?\b' -or $_ -match '\$script:Install\s+-Pianificazione\b' }).Count -gt 0
+        $script:CallConfig = @(Get-ChildItem $PSScriptRoot -Filter '*.Tests.ps1' | Where-Object { $_.Name -ne 'DatiIsolati.Tests.ps1' } | Where-Object {
+            $lines = @(Get-Content $_.FullName | Where-Object { $_ -notmatch '^\s*#' -and $_ -notmatch '^\s*Mock ' })
+            @($lines | Where-Object { $_ -match '(=|\(|^|\{|;|\|)\s*Get-(Supervisor)?Config\b' -or $_ -match '\$script:Install\s+-Schedule\b' }).Count -gt 0
         })
     }
     It 'ci sono file che chiamano la config (la guardia non e vuota)' {
-        $script:ChiamanoLaConfig.Count | Should -BeGreaterThan 3
+        $script:CallConfig.Count | Should -BeGreaterThan 3
     }
     It 'ognuno di quei file imposta ATTREZZI_DATI su una cartella sua' {
-        $senza = @($script:ChiamanoLaConfig | Where-Object { (Get-Content $_.FullName -Raw) -notmatch '\$env:ATTREZZI_DATI\s*=' } | ForEach-Object Name)
+        $senza = @($script:CallConfig | Where-Object { (Get-Content $_.FullName -Raw) -notmatch '\$env:ATTREZZI_DATI\s*=' } | ForEach-Object Name)
         $senza | Should -BeNullOrEmpty -Because "questi test leggerebbero impostazioni.json vero: $($senza -join ', ')"
     }
 }

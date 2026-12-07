@@ -9,14 +9,14 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Percorso = (Join-Path (Split-Path -Parent $PSScriptRoot) 'docs/ufficio-esempio.html'),
-    [switch]$Apri
+    [string]$Path = (Join-Path (Split-Path -Parent $PSScriptRoot) 'docs/ufficio-esempio.html'),
+    [switch]$Open
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 foreach ($m in 'Comune', 'VistaUfficio', 'VistaUfficioPagina', 'VistaUfficioEsempio') { Import-Module (Join-Path $PSScriptRoot "$m.psm1") -Global -Force }
 
-$pagina = New-PaginaUfficio (Get-EsempioUfficio)
-[IO.File]::WriteAllText($Percorso, $pagina, [Text.UTF8Encoding]::new($false))
-Write-Host "Pagina d'esempio scritta in $Percorso"
-if ($Apri) { Start-Process -FilePath $Percorso }
+$page = New-OfficePage (Get-OfficeExample)
+[IO.File]::WriteAllText($Path, $page, [Text.UTF8Encoding]::new($false))
+Write-Host "Pagina d'esempio scritta in $Path"
+if ($Open) { Start-Process -FilePath $Path }

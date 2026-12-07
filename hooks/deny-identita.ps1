@@ -21,12 +21,12 @@ catch {
 $command = [string] $payload.tool_input.command
 if ([string]::IsNullOrWhiteSpace($command)) { exit 0 }
 
-$nominaVariabili = $command -match '(?i)ATTREZZI_'
+$nameVariables = $command -match '(?i)ATTREZZI_'
 # Caricare un modulo (Import-Module, ipmo, using module, dot-source) con un percorso sotto src/ o un .psm1.
-$caricaModulo = $command -match '(?i)(\bimport-module\b|\bipmo\b|\busing\s+module\b|(?:^|[;&|(]\s*)\.\s+\S)' -and
+$loadModule = $command -match '(?i)(\bimport-module\b|\bipmo\b|\busing\s+module\b|(?:^|[;&|(]\s*)\.\s+\S)' -and
     $command -match '(?i)\.psm1\b|[/\\]src[/\\]'
 
-if (-not ($nominaVariabili -or $caricaModulo)) { exit 0 }
+if (-not ($nameVariables -or $loadModule)) { exit 0 }
 
 [Console]::Error.WriteLine(@"
 Bloccato: in questa sessione la card si legge e si scrive solo con card.ps1.

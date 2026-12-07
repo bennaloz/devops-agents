@@ -5,11 +5,11 @@ $ErrorActionPreference = 'Stop'
 $hooks = $PSScriptRoot
 
 # Riempie i segnaposto delle chiavi sensibili nei casi di prova (vedi i casi sui segreti).
-function Fx([string]$testo) {
-    $nomi = [ordered]@{ '{T}' = 'To' + 'ken'; '{LT}' = 'to' + 'ken'; '{UT}' = 'TO' + 'KEN'; '{P}' = 'Pass' + 'word'; '{LP}' = 'pass' + 'word'
+function Fx([string]$text) {
+    $names = [ordered]@{ '{T}' = 'To' + 'ken'; '{LT}' = 'to' + 'ken'; '{UT}' = 'TO' + 'KEN'; '{P}' = 'Pass' + 'word'; '{LP}' = 'pass' + 'word'
         '{K}' = 'Api' + 'Key'; '{S}' = 'Client' + 'Secret' }
-    foreach ($n in $nomi.Keys) { $testo = $testo.Replace($n, $nomi[$n]) }
-    $testo
+    foreach ($n in $names.Keys) { $text = $text.Replace($n, $names[$n]) }
+    $text
 }
 
 $cases = @(
@@ -267,9 +267,9 @@ $cases = @(
     @{ Hook = 'deny-host-collaudo.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; What = 'WebFetch verso un host non ammesso'
        Input = @{ tool_name = 'WebFetch'; tool_input = @{ url = 'https://sso.acme.com/'; prompt = 'x' } } }
     # D59: l'host degli ambienti Docker di collaudo e quello di config/collaudo.json (HostCollaudo: una copia dell'hook con un'altra configurazione)
-    @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; HostCollaudo = 'collaudo.example.invalid'; What = 'host degli ambienti di collaudo (collaudo.json) con la porta dello slot'
+    @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; AcceptanceHost = 'collaudo.example.invalid'; What = 'host degli ambienti di collaudo (collaudo.json) con la porta dello slot'
        Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl -s http://collaudo.example.invalid:21101/api/health' } } }
-    @{ Hook = 'deny-host-collaudo.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; HostCollaudo = 'localhost'; What = 'un host che collaudo.json non ha e un host di produzione restano bloccati'
+    @{ Hook = 'deny-host-collaudo.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; AcceptanceHost = 'localhost'; What = 'un host che collaudo.json non ha e un host di produzione restano bloccati'
        Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl -s http://collaudo.example.invalid:21101/api/health' } } }
     @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; What = 'comando senza URL'
        Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'pwsh -NoProfile -File C:/x/src/card.ps1 leggi' } } }
@@ -307,25 +307,25 @@ $temp = [IO.Path]::GetTempFileName()
 $failed = 0
 foreach ($case in $cases) {
     # L'ambiente del processo figlio: ATTREZZI_RUOLO vale solo dove il caso lo dice (altrimenti e' tolto)
-    $vecchioRuolo = $env:ATTREZZI_RUOLO
+    $oldRole = $env:ATTREZZI_RUOLO
     $env:ATTREZZI_RUOLO = if ($case.ContainsKey('Env')) { $case.Env.ATTREZZI_RUOLO } else { $null }
     $case.Input | ConvertTo-Json -Depth 5 -Compress | Set-Content -Path $temp -Encoding utf8 -NoNewline
     # PowerShell non ha la redirezione '<': lo stdin si passa dalla pipeline.
     # HostCollaudo: l'hook gira da una copia della radice con config/collaudo.json che ha quell'host (l'hook cerca la config accanto a se)
-    $radiceProva = $null
+    $testRoot = $null
     $fileHook = Join-Path $hooks $case.Hook
-    if ($case.ContainsKey('HostCollaudo')) {
-        $radiceProva = Join-Path ([IO.Path]::GetTempPath()) ('hook-' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $radiceProva 'hooks'), (Join-Path $radiceProva 'config') | Out-Null
-        Copy-Item $fileHook (Join-Path $radiceProva 'hooks')
-        Copy-Item (Join-Path (Split-Path $hooks -Parent) 'config/mappa.json') (Join-Path $radiceProva 'config')
-        Set-Content -Path (Join-Path $radiceProva 'config/collaudo.json') -Value (@{ host = $case.HostCollaudo } | ConvertTo-Json) -Encoding utf8
-        $fileHook = Join-Path $radiceProva 'hooks' $case.Hook
+    if ($case.ContainsKey('AcceptanceHost')) {
+        $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('hook-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $testRoot 'hooks'), (Join-Path $testRoot 'config') | Out-Null
+        Copy-Item $fileHook (Join-Path $testRoot 'hooks')
+        Copy-Item (Join-Path (Split-Path $hooks -Parent) 'config/mappa.json') (Join-Path $testRoot 'config')
+        Set-Content -Path (Join-Path $testRoot 'config/collaudo.json') -Value (@{ host = $case.AcceptanceHost } | ConvertTo-Json) -Encoding utf8
+        $fileHook = Join-Path $testRoot 'hooks' $case.Hook
     }
     Get-Content -Path $temp -Raw | & pwsh -NoProfile -File $fileHook > $null 2> $null
-    if ($radiceProva) { Remove-Item $radiceProva -Recurse -Force }
+    if ($testRoot) { Remove-Item $testRoot -Recurse -Force }
     $actual = $LASTEXITCODE
-    $env:ATTREZZI_RUOLO = $vecchioRuolo
+    $env:ATTREZZI_RUOLO = $oldRole
     if ($actual -eq $case.Expected) {
         Write-Host ("  OK       exit {0}  {1}" -f $actual, $case.What)
     }

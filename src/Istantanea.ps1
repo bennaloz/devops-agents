@@ -3,74 +3,74 @@
 # perche le funzioni di Azure DevOps che chiama vanno trovate nello scope di chi la carica (cosi i test le sostituiscono).
 # Solo letture: niente scrive in Azure DevOps ne nello stato.
 
-function Get-Adesso { (Get-Date).ToUniversalTime() }
+function Get-Now { (Get-Date).ToUniversalTime() }
 
 # Le card dell'utente dello smistatore: solo quelle fa avanzare, e i gesti che valgono sono i suoi (spec, sezione 19).
-function Test-CardMia($Card, [string]$IdUtente) {
-    $null -ne $Card -and $null -ne (Get-Campo $Card 'AssegnataA') -and [string]$Card.AssegnataA.Id -eq $IdUtente
+function Test-CardIsMine($Card, [string]$UserId) {
+    $null -ne $Card -and $null -ne (Get-Field $Card 'AssignedTo') -and [string]$Card.AssignedTo.Id -eq $UserId
 }
 
-function Add-AInTabella($Tabella, [string]$Chiave, $Id) {
-    if (-not $Tabella.Contains($Chiave)) { $Tabella[$Chiave] = [System.Collections.Generic.List[int]]::new() }
-    if ($Tabella[$Chiave] -notcontains [int]$Id) { $Tabella[$Chiave].Add([int]$Id) }
+function Add-ToTable($Table, [string]$Key, $Id) {
+    if (-not $Table.Contains($Key)) { $Table[$Key] = [System.Collections.Generic.List[int]]::new() }
+    if ($Table[$Key] -notcontains [int]$Id) { $Table[$Key].Add([int]$Id) }
 }
 
 # Una card che entra (o e entrata) in uno stato di Test, nelle tabelle dei limiti: per componente (cardInTestPerComponente) e, se il
 # componente ha l'ambiente di collaudo (D59), nell'elenco degli ambienti (ambientiCollaudo). Una sola funzione per il giro, che le conta
 # all'inizio, e per lo smistatore, che le aggiorna quando sposta una card.
-function Add-CardAlContestoTest($Ctx, $Voce, $Id) {
-    Add-AInTabella $Ctx.InTestPerComponente ([string]$Voce.componente) $Id
-    if (Test-AmbienteCollaudo $Voce) {
-        if ($Ctx.AmbientiCollaudo -notcontains [int]$Id) { $Ctx.AmbientiCollaudo.Add([int]$Id) }
+function Add-CardToTestContext($Ctx, $AreaEntry, $Id) {
+    Add-ToTable $Ctx.InTestByComponent ([string]$AreaEntry.component) $Id
+    if (Test-AcceptanceEnvironment $AreaEntry) {
+        if ($Ctx.AcceptanceEnvironments -notcontains [int]$Id) { $Ctx.AcceptanceEnvironments.Add([int]$Id) }
     }
 }
 
 # Le tabelle dei limiti per repo e per componente, e la quota (quota.json), su tutte le card attive (anche degli altri: le risorse sono comuni).
-function New-ContestoGiro($Cfg, $Attive, [string]$IdUtente, [string]$PercorsoQuota = (Join-Path (Get-CartellaDati) 'quota.json'), [string]$PercorsoSoglia = (Get-PercorsoSogliaQuotaPredefinito), $Feature = @()) {
+function New-CycleContext($Cfg, $ActiveSessions, [string]$UserId, [string]$QuotaPath = (Join-Path (Get-DataFolder) 'quota.json'), [string]$ThresholdPath = (Get-DefaultQuotaThresholdPath), $Feature = @()) {
     $ctx = @{
-        Stati = $Cfg.Stati; Limiti = $Cfg.Limiti; SessioniAttive = 0; ConSessione = @(); Titolare = $IdUtente; Adesso = (Get-Adesso).ToString('o')
-        InSviluppoPerRepo = @{}; InTestPerComponente = @{}; AmbientiCollaudo = [System.Collections.Generic.List[int]]::new()
+        States = $Cfg.States; Limits = $Cfg.Limits; ActiveSessions = 0; WithSession = @(); Titolare = $UserId; Now = (Get-Now).ToString('o')
+        InDevelopmentByRepo = @{}; InTestByComponent = @{}; AcceptanceEnvironments = [System.Collections.Generic.List[int]]::new()
         # D51: l'ultima lettura della quota e la pausa per il limite, uguali per tutte le card (la quota e una sola)
-        Quota = (Get-Quota -Percorso $PercorsoQuota)
+        Quota = (Get-Quota -Path $QuotaPath)
         # l'override della soglia dalla vista, valido fino al reset: Get-BloccoQuota lo applica (e lo ignora se scaduto)
-        OverrideQuota = (Get-SogliaQuota -Percorso $PercorsoSoglia)
+        OverrideQuota = (Get-QuotaThreshold -Path $ThresholdPath)
         # D52: i padri delle card, letti una volta per giro per padre (id padre -> @{ Feature; Figli; Ramo; ErroreRamo } | @{ NonFeature } | @{ Errore })
-        Funzionalita = @{}
+        FeatureGroup = @{}
         # D60: le Feature aperte (id -> @{ Rank; Pausa; Titolo }), per la pausa e per l'ordine delle card
-        Feature = (Get-MappaFeature $Feature $Cfg.Stati)
+        Feature = (Get-FeatureMap $Feature $Cfg.States)
     }
-    foreach ($c in @($Attive)) {
-        $v = Find-VoceMappa -Mappa $Cfg.Mappa -Area $c.Area
+    foreach ($c in @($ActiveSessions)) {
+        $v = Find-MapEntry -Map $Cfg.Map -Area $c.Area
         if (-not $v) { continue }
-        $k = Get-ChiaveStato $Cfg.Stati $c.Stato
+        $k = Get-StateKey $Cfg.States $c.State
         # D60: una card in pausa non tiene il posto in sviluppo del repo (in Test si: l'ambiente resta occupato dal suo deploy)
-        if ($k -eq 'inSviluppo' -and -not (Test-CardInPausa $c $ctx)) { Add-AInTabella $ctx.InSviluppoPerRepo (Get-ChiavePostoSviluppo $v $Cfg.Limiti) $c.Id }
-        if ($k -in (Get-StatiInTest)) { Add-CardAlContestoTest $ctx $v $c.Id }
+        if ($k -eq 'inDevelopment' -and -not (Test-CardPaused $c $ctx)) { Add-ToTable $ctx.InDevelopmentByRepo (Get-DevelopmentSlotKey $v $Cfg.Limits) $c.Id }
+        if ($k -in (Get-StatesInTest)) { Add-CardToTestContext $ctx $v $c.Id }
     }
     $ctx
 }
 
 # Le sessioni aperte oggi, dallo stato: il numero e le card che le tengono. Da rifare prima di ogni card, perche
 # un lancio le cambia.
-function Update-SessioniContesto($Ctx, $Stato) {
-    $ids = @(Get-IdCardConSessione $Stato)
-    $Ctx.ConSessione = @($ids)
-    $Ctx.SessioniAttive = @($ids).Count
+function Update-ContextSessions($Ctx, $State) {
+    $ids = @(Get-CardIdWithSession $State)
+    $Ctx.WithSession = @($ids)
+    $Ctx.ActiveSessions = @($ids).Count
 }
 
 # I predecessori della card, ognuno con prId e cartella che lo stato locale conosce di lui. Lo stato si legge senza crearvi
 # voci: una card che lo smistatore non ha mai toccato non ha prId ne cartella.
-function Get-PredecessoriCard($CardAdo, $Stato) {
-    @(Get-AdoCardPredecessori -CardId $CardAdo.Id | ForEach-Object {
-        $locale = $Stato["$($_.Id)"]
+function Get-CardPredecessors($CardAdo, $State) {
+    @(Get-AdoCardPredecessors -CardId $CardAdo.Id | ForEach-Object {
+        $local = $State["$($_.Id)"]
         [pscustomobject]@{
-            Id = $_.Id; Stato = $_.Stato; Tag = @(Get-Campo $_ 'Tag')
-            prId = if ($locale) { $locale['prId'] } else { $null }
-            cartella = if ($locale) { $locale['cartella'] } else { $null }
+            Id = $_.Id; State = $_.State; Tag = @(Get-Field $_ 'Tag')
+            prId = if ($local) { $local['prId'] } else { $null }
+            folder = if ($local) { $local['folder'] } else { $null }
             # D57: cosa serve a una persona se il predecessore e in on-hold (Get-GestoPredecessore)
-            IndicazioniAttesa = if ($locale) { $locale['indicazioniAttesa'] } else { $null }
+            HoldDirections = if ($local) { $local['holdDirections'] } else { $null }
             # D52: il padre del predecessore (se e la stessa Feature della card che aspetta lo dice chi decide)
-            PadreId = Get-Campo $_ 'PadreId'
+            ParentId = Get-Field $_ 'ParentId'
         }
     })
 }
@@ -80,16 +80,16 @@ function Get-PredecessoriCard($CardAdo, $Stato) {
 # del responsabile, da tutti i commenti (anche quelli gia letti). AmmessiLetti e Ammessi: i parametri deploy* dello YAML della
 # pipeline sul ramo della card, letti solo se c'e una scelta da verificare e un ramo; un elenco letto puo essere vuoto.
 # ErroreAmmessi: se lo YAML o la definizione non si leggono la card non salta il giro, Decisioni ne fa un'attesa.
-function Get-DeployCard($CardAdo, $Voce, $Sc, [string]$Chiave, $Tutti, $Storia, $Run) {
-    if ($Chiave -ne 'inDeployTest' -or -not (Get-Campo $Voce 'pipelineDeploy') -or (Test-AmbienteCollaudo $Voce)) { return $null }
-    if (-not (Test-DeployDaLeggere -Card $CardAdo -Storia $Storia -StatoCard $Sc -Run $Run)) { return $null }
-    $deploy = @{ Scelta = @(Get-SceltaDeploy $Tutti); AmmessiLetti = $false; Ammessi = @(); ErroreAmmessi = $null }
-    if ($deploy.Scelta.Count -gt 0 -and $Sc['ramo']) {
+function Get-DeployCard($CardAdo, $AreaEntry, $Sc, [string]$Key, $All, $History, $Run) {
+    if ($Key -ne 'deployingToTest' -or -not (Get-Field $AreaEntry 'pipelineDeploy') -or (Test-AcceptanceEnvironment $AreaEntry)) { return $null }
+    if (-not (Test-DeployToRead -Card $CardAdo -History $History -CardState $Sc -Run $Run)) { return $null }
+    $deploy = @{ Choice = @(Get-DeployChoice $All); ReadAllowed = $false; Allowed = @(); AllowedError = $null }
+    if ($deploy.Choice.Count -gt 0 -and $Sc['branch']) {
         try {
-            $deploy.Ammessi = @(Get-AdoParametriDeploy -Progetto $Voce.progettoAdo -PipelineId ([int]$Voce.pipelineDeploy) -Ramo ([string]$Sc['ramo']))
-            $deploy.AmmessiLetti = $true
+            $deploy.Allowed = @(Get-AdoDeployParameters -Project $AreaEntry.adoProject -PipelineId ([int]$AreaEntry.pipelineDeploy) -Branch ([string]$Sc['branch']))
+            $deploy.ReadAllowed = $true
         }
-        catch { $deploy.ErroreAmmessi = $_.Exception.Message }
+        catch { $deploy.AllowedError = $_.Exception.Message }
     }
     $deploy
 }
@@ -106,52 +106,52 @@ function Get-DeployCard($CardAdo, $Voce, $Sc, [string]$Chiave, $Tutti, $Storia, 
 # Il ramo si cerca su origin (Get-AdoRamoCard -FeatureId: REST nel repo della Voce, niente git) solo per una vera funzionalita, una volta
 # per giro per Feature, nella stessa cache (anche se non c'e); senza Voce non si cerca e Ramo resta null. Se la ricerca fallisce: @{ Errore }, perche un
 # Ramo null vorrebbe dire "da creare" e non e quello che si sa.
-function Get-FunzionalitaCard($Cfg, $CardAdo, $Ctx = $null, $Voce = $null) {
+function Get-CardFeatureGroup($Cfg, $CardAdo, $Ctx = $null, $AreaEntry = $null) {
     # L'interruttore funzionalitaAttive (config/limiti.json) vale anche qui: spento, nessuna card e della funzionalita, cosi una chiusura
     # taggata a mano in ADO non accende niente, e non si legge niente.
-    if (-not [bool](Get-Campo $Cfg.Limiti 'funzionalitaAttive')) { return $null }
-    $padreId = Get-Campo $CardAdo 'PadreId'
-    if (-not $padreId) { return $null }
-    $cache = if ($null -ne $Ctx -and $Ctx.ContainsKey('Funzionalita')) { $Ctx.Funzionalita } else { @{} }
-    $chiave = [string]$padreId
-    if (-not $cache.ContainsKey($chiave)) {
+    if (-not [bool](Get-Field $Cfg.Limits 'activeFeatureGroups')) { return $null }
+    $parentId = Get-Field $CardAdo 'ParentId'
+    if (-not $parentId) { return $null }
+    $cache = if ($null -ne $Ctx -and $Ctx.ContainsKey('FeatureGroup')) { $Ctx.FeatureGroup } else { @{} }
+    $key = [string]$parentId
+    if (-not $cache.ContainsKey($key)) {
         try {
-            $padre = Get-AdoFeature -Id ([int]$padreId)
-            if ($padre.Tipo -ne 'Feature') { $cache[$chiave] = @{ NonFeature = $true } }
+            $parent = Get-AdoFeature -Id ([int]$parentId)
+            if ($parent.Type -ne 'Feature') { $cache[$key] = @{ NonFeature = $true } }
             else {
-                $figli = @(Get-AdoFigliFeature -FigliIds @($padre.FigliIds))
+                $children = @(Get-AdoFeatureChildren -ChildrenIds @($parent.ChildrenIds))
                 # una figlia che non si legge (la lettura a lotto la omette) non e una figlia che non c'e: la card di chiusura partirebbe senza di lei
-                if ($figli.Count -lt @($padre.FigliIds).Count) { throw "delle $(@($padre.FigliIds).Count) figlie della Feature #$($padre.Id) se ne leggono $($figli.Count)" }
-                $cache[$chiave] = @{ Feature = $padre; Figli = $figli }
+                if ($children.Count -lt @($parent.ChildrenIds).Count) { throw "delle $(@($parent.ChildrenIds).Count) figlie della Feature #$($parent.Id) se ne leggono $($children.Count)" }
+                $cache[$key] = @{ Feature = $parent; Children = $children }
             }
         }
         catch {
-            $cache[$chiave] = @{ Errore = $_.Exception.Message }
-            if (Get-Command Write-Log -ErrorAction SilentlyContinue) { Write-Log 'WARN' "funzionalita: il padre #$padreId della card $($CardAdo.Id) non si legge ($($_.Exception.Message))" }
+            $cache[$key] = @{ Error = $_.Exception.Message }
+            if (Get-Command Write-Log -ErrorAction SilentlyContinue) { Write-Log 'WARN' "funzionalita: il padre #$parentId della card $($CardAdo.Id) non si legge ($($_.Exception.Message))" }
         }
     }
-    $entrata = $cache[$chiave]
-    if ($entrata.ContainsKey('NonFeature')) { return $null }
-    if ($entrata.ContainsKey('Errore')) { return @{ Errore = $entrata.Errore } }
-    if ($entrata.Feature.Stato -ieq $Cfg.Stati.featureRimossa) { return $null }
-    $parti = Get-ComposizioneFunzionalita $Cfg.Stati $entrata.Figli
-    if ($null -eq $parti) { return $null }
-    if ($null -ne $Voce -and -not $entrata.ContainsKey('Ramo')) {
-        try { $entrata.Ramo = Get-AdoRamoCard -Progetto $Voce.progettoAdo -Repo $Voce.repo -FeatureId ([int]$entrata.Feature.Id) }
+    $featureGroupEntry = $cache[$key]
+    if ($featureGroupEntry.ContainsKey('NonFeature')) { return $null }
+    if ($featureGroupEntry.ContainsKey('Error')) { return @{ Error = $featureGroupEntry.Error } }
+    if ($featureGroupEntry.Feature.State -ieq $Cfg.States.featureRemoved) { return $null }
+    $parts = Get-FeatureGroupComposition $Cfg.States $featureGroupEntry.Children
+    if ($null -eq $parts) { return $null }
+    if ($null -ne $AreaEntry -and -not $featureGroupEntry.ContainsKey('Branch')) {
+        try { $featureGroupEntry.Branch = Get-AdoCardBranch -Project $AreaEntry.adoProject -Repo $AreaEntry.repo -FeatureId ([int]$featureGroupEntry.Feature.Id) }
         catch {
-            $entrata.Ramo = $null; $entrata.ErroreRamo = $_.Exception.Message
-            if (Get-Command Write-Log -ErrorAction SilentlyContinue) { Write-Log 'WARN' "funzionalita: il ramo della Feature #$($entrata.Feature.Id) non si legge ($($_.Exception.Message))" }
+            $featureGroupEntry.Branch = $null; $featureGroupEntry.BranchError = $_.Exception.Message
+            if (Get-Command Write-Log -ErrorAction SilentlyContinue) { Write-Log 'WARN' "funzionalita: il ramo della Feature #$($featureGroupEntry.Feature.Id) non si legge ($($_.Exception.Message))" }
         }
     }
-    if ($entrata.ContainsKey('ErroreRamo')) { return @{ Errore = "il ramo della funzionalita non si legge: $($entrata.ErroreRamo)" } }
+    if ($featureGroupEntry.ContainsKey('BranchError')) { return @{ Error = "il ramo della funzionalita non si legge: $($featureGroupEntry.BranchError)" } }
     @{
-        Feature = $entrata.Feature
-        Chiusura = [int]$parti.Chiusura.Id
-        TitoloChiusura = [string](Get-Campo $parti.Chiusura 'Titolo')
-        Sorelle = $parti.Sorelle
-        Ramo = if ($entrata.ContainsKey('Ramo')) { $entrata.Ramo } else { $null }
-        EChiusura = ([int]$CardAdo.Id -eq [int]$parti.Chiusura.Id)
-        StatoChiusura = [string]$parti.Chiusura.Stato
+        Feature = $featureGroupEntry.Feature
+        Closing = [int]$parts.Closing.Id
+        ClosingTitle = [string](Get-Field $parts.Closing 'Title')
+        Siblings = $parts.Siblings
+        Branch = if ($featureGroupEntry.ContainsKey('Branch')) { $featureGroupEntry.Branch } else { $null }
+        IsClosing = ([int]$CardAdo.Id -eq [int]$parts.Closing.Id)
+        ClosingState = [string]$parts.Closing.State
     }
 }
 # D52: gli errori di codice della build rossa della card di chiusura, che non ha dev a cui dare il log: servono a decidere (codice o
@@ -160,142 +160,142 @@ function Get-FunzionalitaCard($Cfg, $CardAdo, $Ctx = $null, $Voce = $null) {
 # altrimenti, o se il log non si legge, null: nel dubbio e infrastruttura. Altrove, e per le card isolate, non si legge niente.
 # Si legge una volta per build: l'esito (anche "nessun errore di codice") sta nello stato della card, accanto al BuildId, e dal giro
 # dopo non si rilegge. Una lettura fallita non si ricorda: si riprova.
-function Get-ErroriBuildChiusura($Voce, [string]$Chiave, $Pr, $Run, $Sc) {
+function Get-ClosingBuildErrors($AreaEntry, [string]$Key, $Pr, $Run, $Sc) {
     $buildId = $null
     # D52, gruppo 5: la validazione rossa vale anche in Ready to merge (dopo un rilancio di scadute la PR puo tornare rossa), con la PR attiva
-    if ($Chiave -in 'pronto', 'daUnire' -and $null -ne $Pr -and (Get-Campo $Pr 'Stato') -eq 'active' -and (Get-Campo $Pr 'Validazione') -eq 'rossa' -and (Get-Campo $Pr 'BuildId')) { $buildId = [int]$Pr.BuildId }
-    elseif ($Chiave -eq 'inDeployTest' -and $null -ne $Run -and (Get-Campo $Run 'Stato') -eq 'completed' -and (Get-Campo $Run 'Esito') -ne 'succeeded' -and $Sc['runId']) { $buildId = [int]$Sc['runId'] }
+    if ($Key -in 'readyToDevelop', 'readyToMerge' -and $null -ne $Pr -and (Get-Field $Pr 'State') -eq 'active' -and (Get-Field $Pr 'Validation') -eq 'rossa' -and (Get-Field $Pr 'BuildId')) { $buildId = [int]$Pr.BuildId }
+    elseif ($Key -eq 'deployingToTest' -and $null -ne $Run -and (Get-Field $Run 'State') -eq 'completed' -and (Get-Field $Run 'Outcome') -ne 'succeeded' -and $Sc['runId']) { $buildId = [int]$Sc['runId'] }
     if ($null -eq $buildId) { return $null }
-    $letto = Get-Campo $Sc 'erroriBuild'
-    if ($null -ne $letto -and [int](Get-Campo $letto 'build') -eq $buildId) { return Get-Campo $letto 'testo' }
-    try { $testo = Get-AdoErroriBuild -Progetto $Voce.progettoAdo -BuildId $buildId -SoloCodice }
+    $read = Get-Field $Sc 'buildErrors'
+    if ($null -ne $read -and [int](Get-Field $read 'build') -eq $buildId) { return Get-Field $read 'text' }
+    try { $text = Get-AdoBuildErrors -Project $AreaEntry.adoProject -BuildId $buildId -OnlyCode }
     catch { return $null }
-    $Sc['erroriBuild'] = @{ build = $buildId; testo = $testo }
-    $testo
+    $Sc['buildErrors'] = @{ build = $buildId; text = $text }
+    $text
 }
 
 # I file della PR fuori dal recinto del componente (Recinto.psm1): @{ File }, o @{ Errore } se build-paths.json o i file
 # della PR non si leggono, perche un controllo che salta in silenzio vale come se non ci fosse. Null se la voce della mappa
 # non ha il recinto. Le glob si leggono dalla destinazione della PR: sono quelle che valgono dopo il merge.
-function Get-FuoriRecintoPr($Voce, $Pr, $Sc) {
-    $chiavi = @(Get-Campo $Voce 'recinto' | Where-Object { $_ })
-    if ($chiavi.Count -eq 0) { return $null }
+function Get-PrOutsideScope($AreaEntry, $Pr, $Sc) {
+    $keys = @(Get-Field $AreaEntry 'scope' | Where-Object { $_ })
+    if ($keys.Count -eq 0) { return $null }
     try {
-        $testo = Get-AdoFileRepo -Progetto $Voce.progettoAdo -Repo $Voce.repo -Percorso 'azure-pipelines/build-paths.json' -Ramo (Get-DestinazioneCard $Sc)
-        if (-not $testo) { return @{ Errore = "azure-pipelines/build-paths.json non c'e su $(Get-DestinazioneCard $Sc)" } }
-        $glob = @(Get-GlobRecinto -BuildPaths $testo -Chiavi $chiavi)
-        $file = @(Get-AdoFilePr -Progetto $Voce.progettoAdo -Repo $Voce.repo -PrId ([int]$Pr.Id))
-        @{ File = @(Get-FileFuoriRecinto -File $file -Glob $glob) }
+        $text = Get-AdoFileRepo -Project $AreaEntry.adoProject -Repo $AreaEntry.repo -Path 'azure-pipelines/build-paths.json' -Branch (Get-CardDestination $Sc)
+        if (-not $text) { return @{ Error = "azure-pipelines/build-paths.json non c'e su $(Get-CardDestination $Sc)" } }
+        $glob = @(Get-ScopeGlob -BuildPaths $text -Keys $keys)
+        $file = @(Get-AdoFilePr -Project $AreaEntry.adoProject -Repo $AreaEntry.repo -PrId ([int]$Pr.Id))
+        @{ File = @(Get-FilesOutsideScope -File $file -Glob $glob) }
     }
-    catch { @{ Errore = "$_" } }
+    catch { @{ Error = "$_" } }
 }
 
 # D61: per una card in Ready to deploy (test) con il suo commit di merge, l'ultimo deploy di develop in Test riuscito e se lo contiene.
 # Solo lettura: il deploy lo lancia Titolare. Null se la card non aspetta un deploy (altro stato, nessuna pipeline, merge non ancora
 # noto) o se Azure DevOps non risponde (la card aspetta il giro dopo).
-function Get-DeployDevelop($Voce, [string]$Chiave, $Sc) {
-    if ($Chiave -ne 'daDeployTest' -or -not (Get-Campo $Voce 'pipelineDeploy') -or -not $Sc['commitMerge']) { return $null }
+function Get-DeployDevelop($AreaEntry, [string]$Key, $Sc) {
+    if ($Key -ne 'readyToDeployTest' -or -not (Get-Field $AreaEntry 'pipelineDeploy') -or -not $Sc['commitMerge']) { return $null }
     try {
-        $run = Get-AdoUltimoRunRiuscito -Progetto $Voce.progettoAdo -DefinizioneId ([int]$Voce.pipelineDeploy) -Ramo 'develop'
-        if (-not $run -or -not $run.Commit) { return [pscustomobject]@{ Contenuto = $false; RunId = $null; Url = $null } }
-        $dentro = Test-AdoCommitContenuto -Progetto $Voce.progettoAdo -Repo $Voce.repo -Commit ([string]$Sc['commitMerge']) -In $run.Commit
-        [pscustomobject]@{ Contenuto = [bool]$dentro; RunId = $run.Id; Url = $run.Url }
+        $run = Get-AdoLastSuccessfulRun -Project $AreaEntry.adoProject -DefinitionId ([int]$AreaEntry.pipelineDeploy) -Branch 'develop'
+        if (-not $run -or -not $run.Commit) { return [pscustomobject]@{ Content = $false; RunId = $null; Url = $null } }
+        $inside = Test-AdoCommitContained -Project $AreaEntry.adoProject -Repo $AreaEntry.repo -Commit ([string]$Sc['commitMerge']) -In $run.Commit
+        [pscustomobject]@{ Content = [bool]$inside; RunId = $run.Id; Url = $run.Url }
     }
     catch { $null }
 }
 
-function Get-IstantaneaCard($Cfg, $CardAdo, $Voce, $Sc, $Stato, [string]$PercorsoStato, $Ctx = $null) {
-    $chiave = Get-ChiaveStato $Cfg.Stati $CardAdo.Stato
+function Get-CardSnapshot($Cfg, $CardAdo, $AreaEntry, $Sc, $State, [string]$StatePath, $Ctx = $null) {
+    $key = Get-StateKey $Cfg.States $CardAdo.State
     $pr = $null; $run = $null
     # D52: null per una card isolata; le funzioni di Decisioni.psm1 leggono solo questo campo (e la card di chiusura ha qui EChiusura)
-    $funzionalita = Get-FunzionalitaCard $Cfg $CardAdo $Ctx $Voce
-    $eChiusura = $null -ne $funzionalita -and -not (Get-Campo $funzionalita 'Errore') -and [bool](Get-Campo $funzionalita 'EChiusura')
+    $featureGroup = Get-CardFeatureGroup $Cfg $CardAdo $Ctx $AreaEntry
+    $isClosing = $null -ne $featureGroup -and -not (Get-Field $featureGroup 'Error') -and [bool](Get-Field $featureGroup 'IsClosing')
     # La card di chiusura in Ready to develop ha gia il ramo salvato e ne segue la PR: in quello stato le altre card non hanno un ramo
-    if ($Sc['ramo'] -and ($chiave -in (Get-StatiConRamo) -or ($eChiusura -and $chiave -eq 'pronto'))) {
+    if ($Sc['branch'] -and ($key -in (Get-StatesWithBranch) -or ($isClosing -and $key -eq 'readyToDevelop'))) {
         # In Ready to merge serve la PR attiva da completare. In Ready to release (e, D52, In feature branch) la PR puo essere gia
         # completata (la completa CompletaPr): serve a RimuoviWorktree vederla. La PR va verso la destinazione salvata nello stato
         # della card: il ramo della funzionalita, o develop.
-        $pr = Get-AdoPr -Progetto $Voce.progettoAdo -Repo $Voce.repo -Ramo ([string]$Sc['ramo']) -Destinazione (Get-DestinazioneCard $Sc) `
-            -AncheCompletate:($chiave -in 'daUnire', 'inFeature', 'daDeployTest', 'daRilasciare')
+        $pr = Get-AdoPr -Project $AreaEntry.adoProject -Repo $AreaEntry.repo -Branch ([string]$Sc['branch']) -Destination (Get-CardDestination $Sc) `
+            -AlsoCompleted:($key -in 'readyToMerge', 'inFeatureBranch', 'readyToDeployTest', 'readyToRelease')
     }
     # D61: il commit di merge in develop si ricorda nello stato quando la PR completata si vede (dopo RimuoviWorktree la PR non si cerca piu)
-    if ($chiave -eq 'daDeployTest' -and $pr -and $pr.Stato -eq 'completed' -and (Get-Campo $pr 'CommitMerge')) { $Sc['commitMerge'] = [string]$pr.CommitMerge }
-    $deployDevelop = Get-DeployDevelop $Voce $chiave $Sc
+    if ($key -eq 'readyToDeployTest' -and $pr -and $pr.State -eq 'completed' -and (Get-Field $pr 'CommitMerge')) { $Sc['commitMerge'] = [string]$pr.CommitMerge }
+    $deployDevelop = Get-DeployDevelop $AreaEntry $key $Sc
     # I task servono dove si lancia dev su un task (Ready to develop, In development) e dove un task aggiunto dopo lo
     # sviluppo riporta la card In development (da In review a Ready to release, finche il worktree c'e). In feature branch (D52) un
     # task aperto non riporta indietro la card ma si segnala, e anche li i task si leggono solo finche il worktree c'e.
-    $conTask = $chiave -in 'pronto', 'inSviluppo' -or ($Sc['cartella'] -and $chiave -in (Get-StatiConRamo))
-    $task = if ($conTask) { @(Get-AdoTaskFigli -CardId $CardAdo.Id) } else { @() }
+    $conTask = $key -in 'readyToDevelop', 'inDevelopment' -or ($Sc['folder'] -and $key -in (Get-StatesWithBranch))
+    $task = if ($conTask) { @(Get-AdoTaskChildren -CardId $CardAdo.Id) } else { @() }
     # L'ordine fra le card conta solo prima che parta il lavoro: Get-Azioni decide se la card puo partire.
-    $predecessori = if ($chiave -in 'nuova', 'pronto') { @(Get-PredecessoriCard $CardAdo $Stato) } else { @() }
-    if ($Sc['collaudoProgetto']) {
+    $predecessors = if ($key -in 'new', 'readyToDevelop') { @(Get-CardPredecessors $CardAdo $State) } else { @() }
+    if ($Sc['acceptanceProject']) {
         # D59: l'ambiente di collaudo al posto del run di deploy: l'esito ha la stessa forma (Stato, Esito) e in piu il Log
-        $dati = if (Get-Variable CartellaDati -ErrorAction SilentlyContinue) { $CartellaDati } else { Get-CartellaDati }
-        $run = Get-EsitoAmbienteCollaudo -Card ([int]$CardAdo.Id) -CartellaDati $dati -ProcessoId ([int]$Sc['collaudoPid']) -Avvio $Sc['collaudoAvvio']
+        $data = if (Get-Variable DataFolder -ErrorAction SilentlyContinue) { $DataFolder } else { Get-DataFolder }
+        $run = Get-AcceptanceEnvironmentOutcome -Card ([int]$CardAdo.Id) -DataFolder $data -ProcessId ([int]$Sc['acceptancePid']) -Startup $Sc['acceptanceStartup']
     }
-    elseif ($Sc['runId']) { $run = Get-AdoRun -Progetto $Voce.progettoAdo -RunId ([int]$Sc['runId']) }
-    $erroriBuild = if ($eChiusura) { Get-ErroriBuildChiusura $Voce $chiave $pr $run $Sc } else { $null }
-    $fuoriRecinto = if ($chiave -eq 'inSviluppo' -and $pr -and (Get-Campo $pr 'Validazione') -eq 'verde') { Get-FuoriRecintoPr $Voce $pr $Sc } else { $null }
+    elseif ($Sc['runId']) { $run = Get-AdoRun -Project $AreaEntry.adoProject -RunId ([int]$Sc['runId']) }
+    $buildErrors = if ($isClosing) { Get-ClosingBuildErrors $AreaEntry $key $pr $run $Sc } else { $null }
+    $outsideScope = if ($key -eq 'inDevelopment' -and $pr -and (Get-Field $pr 'Validation') -eq 'verde') { Get-PrOutsideScope $AreaEntry $pr $Sc } else { $null }
     # i commenti si scaricano una volta: il deploy li vuole tutti, le decisioni solo quelli dopo ultimoCommento
-    $tutti = @(Get-AdoCommenti -Id $CardAdo.Id)
-    $dopo = [int]$Sc['ultimoCommento']
-    $storia = @(Get-AdoStoriaStato -Id $CardAdo.Id)
-    $deploy = Get-DeployCard $CardAdo $Voce $Sc $chiave $tutti $storia $run
+    $all = @(Get-AdoComments -Id $CardAdo.Id)
+    $dopo = [int]$Sc['lastComment']
+    $history = @(Get-AdoStateHistory -Id $CardAdo.Id)
+    $deploy = Get-DeployCard $CardAdo $AreaEntry $Sc $key $all $history $run
     # D51: un on-hold per il limite di token di prima di D51 si scioglie quando il reset e passato, e il reset sta solo nel
     # jsonl della sessione. Si legge solo per quella card (tag di on-hold e le condizioni di Test-OnHoldPerLimite): niente
     # lettura del jsonl per le altre. Se non si legge, o non ha un reset, la card resta in on-hold.
-    $limiteUltima = $null
-    if (@($CardAdo.Tag) -contains [string]$Cfg.Stati.tagAttesa -and (Test-OnHoldPerLimite $Sc)) {
-        $dati = if (Get-Variable CartellaDati -ErrorAction SilentlyContinue) { $CartellaDati } else { $null }
-        if (-not $dati) { $dati = Get-CartellaDati }
-        $idSessione = Get-Campo (Get-Campo (Get-Campo $Sc 'ultimaSessione') ([string]$Sc['ultimoRuolo'])) 'id'
-        if ($idSessione) {
-            try { $limiteUltima = Get-Campo (Get-EsitoSessione -Id ([string]$idSessione) -CartellaDati $dati) 'Limite' }
-            catch { $limiteUltima = $null }
+    $lastLimit = $null
+    if (@($CardAdo.Tag) -contains [string]$Cfg.States.tagOnHold -and (Test-OnHoldForLimit $Sc)) {
+        $data = if (Get-Variable DataFolder -ErrorAction SilentlyContinue) { $DataFolder } else { $null }
+        if (-not $data) { $data = Get-DataFolder }
+        $sessionId = Get-Field (Get-Field (Get-Field $Sc 'lastSession') ([string]$Sc['lastRole'])) 'id'
+        if ($sessionId) {
+            try { $lastLimit = Get-Field (Get-SessionOutcome -Id ([string]$sessionId) -DataFolder $data) 'Limit' }
+            catch { $lastLimit = $null }
         }
     }
     @{
         Card = $CardAdo
-        Commenti = @($tutti | Where-Object { $null -ne $_ -and [int]$_.Id -gt $dopo })
+        Comments = @($all | Where-Object { $null -ne $_ -and [int]$_.Id -gt $dopo })
         # tutti, letti e no: il mentore della prova umana (D46) legge anche quelli che il lancio del responsabile ha gia consumato
-        CommentiTutti = $tutti
-        Storia = $storia
-        Pr = $pr; Run = $run; DeployDevelop = $deployDevelop; StatoCard = $Sc; Voce = $Voce; Task = $task; Predecessori = $predecessori; Deploy = $deploy
-        RevNostre = @(Get-RevNostre -Id $CardAdo.Id -Percorso $PercorsoStato)
-        LimiteUltimaSessione = $limiteUltima
-        Funzionalita = $funzionalita
-        ErroriBuild = $erroriBuild
-        FuoriRecinto = $fuoriRecinto
+        AllComments = $all
+        History = $history
+        Pr = $pr; Run = $run; DeployDevelop = $deployDevelop; CardState = $Sc; AreaEntry = $AreaEntry; Task = $task; Predecessors = $predecessors; Deploy = $deploy
+        OwnRevisions = @(Get-OurReviews -Id $CardAdo.Id -Path $StatePath)
+        LastSessionLimit = $lastLimit
+        FeatureGroup = $featureGroup
+        BuildErrors = $buildErrors
+        OutsideScope = $outsideScope
     }
 }
 
 # La PR di una card come la mostra la vista: quello che serve alla riga (numero, validazione, link alla PR e al log), o null.
-function New-PrVista($Pr, $Voce) {
+function New-PrDashboard($Pr, $AreaEntry) {
     if ($null -eq $Pr) { return $null }
     [pscustomobject]@{
-        Id = [int]$Pr.Id; Validazione = [string]$Pr.Validazione; UrlLog = $Pr.UrlLog
-        Url = (Get-AdoUrlPr -Progetto $Voce.progettoAdo -Repo $Voce.repo -Id ([int]$Pr.Id))
+        Id = [int]$Pr.Id; Validation = [string]$Pr.Validation; UrlLog = $Pr.UrlLog
+        Url = (Get-AdoUrlPr -Project $AreaEntry.adoProject -Repo $AreaEntry.repo -Id ([int]$Pr.Id))
     }
 }
 
 # I task chiusi sul totale (i rimossi non contano), dai task che l'istantanea ha gia letto; null se non se ne conosce nessuno.
-function Get-AvanzamentoTask($Cfg, $Task) {
-    $validi = @(@($Task) | Where-Object { $null -ne $_ -and $_.Stato -ine $Cfg.Stati.taskRimosso })
-    if ($validi.Count -eq 0) { return $null }
-    [pscustomobject]@{ Chiusi = @($validi | Where-Object { $_.Stato -ieq $Cfg.Stati.taskChiuso }).Count; Totali = $validi.Count }
+function Get-TaskProgress($Cfg, $Task) {
+    $valid = @(@($Task) | Where-Object { $null -ne $_ -and $_.State -ine $Cfg.States.taskRemoved })
+    if ($valid.Count -eq 0) { return $null }
+    [pscustomobject]@{ Closed = @($valid | Where-Object { $_.State -ieq $Cfg.States.taskClosed }).Count; Totals = $valid.Count }
 }
 
 # D52: la funzionalita di una card come la mostrano la vista e il supervisore, dai dati che Get-FunzionalitaCard ha gia letto (nessuna
 # chiamata): la Feature (id, titolo, stato), la card di chiusura (id, stato) e le sorelle (id, titolo, stato, tag). Null per una card
 # isolata e, se la funzionalita non si e letta (Errore), anche li: il motivo funzionalitaIllegibile lo dice gia.
-function New-FunzionalitaVista($Funzionalita) {
-    if ($null -eq $Funzionalita -or (Get-Campo $Funzionalita 'Errore')) { return $null }
-    $feature = Get-Campo $Funzionalita 'Feature'
+function New-DashboardFeatureGroup($FeatureGroup) {
+    if ($null -eq $FeatureGroup -or (Get-Field $FeatureGroup 'Error')) { return $null }
+    $feature = Get-Field $FeatureGroup 'Feature'
     [pscustomobject]@{
-        Feature = [int](Get-Campo $feature 'Id'); Titolo = [string](Get-Campo $feature 'Titolo'); StatoFeature = [string](Get-Campo $feature 'Stato')
-        Chiusura = [int](Get-Campo $Funzionalita 'Chiusura'); TitoloChiusura = [string](Get-Campo $Funzionalita 'TitoloChiusura'); StatoChiusura = [string](Get-Campo $Funzionalita 'StatoChiusura'); EChiusura = [bool](Get-Campo $Funzionalita 'EChiusura')
-        Sorelle = @(@(Get-Campo $Funzionalita 'Sorelle') | Where-Object { $null -ne $_ } | ForEach-Object {
-            [pscustomobject]@{ Id = [int]$_.Id; Titolo = [string](Get-Campo $_ 'Titolo'); Stato = [string](Get-Campo $_ 'Stato'); Tag = @(Get-Campo $_ 'Tag') }
+        Feature = [int](Get-Field $feature 'Id'); Title = [string](Get-Field $feature 'Title'); FeatureState = [string](Get-Field $feature 'State')
+        Closing = [int](Get-Field $FeatureGroup 'Closing'); ClosingTitle = [string](Get-Field $FeatureGroup 'ClosingTitle'); ClosingState = [string](Get-Field $FeatureGroup 'ClosingState'); IsClosing = [bool](Get-Field $FeatureGroup 'IsClosing')
+        Siblings = @(@(Get-Field $FeatureGroup 'Siblings') | Where-Object { $null -ne $_ } | ForEach-Object {
+            [pscustomobject]@{ Id = [int]$_.Id; Title = [string](Get-Field $_ 'Title'); State = [string](Get-Field $_ 'State'); Tag = @(Get-Field $_ 'Tag') }
         })
     }
 }
@@ -304,52 +304,52 @@ function New-FunzionalitaVista($Funzionalita) {
 # dell'operatore), il ruolo a cui andra, la PR. E la stessa lettura per la vista (Get-DatiAdo) e per il supervisore
 # (src/Supervisore.ps1): una regola sola. Se la lettura fallisce l'errore sta nella riga (Errore) e il resto e vuoto.
 # $Collegamenti, se c'e, riceve i predecessori della card (le catene della vista).
-function Get-RigaCoda($Cfg, $c, $voce, $sc, $Stato, [string]$PercorsoStato, $ctx, $Collegamenti = $null) {
-    $riga = [ordered]@{ Id = [int]$c.Id; Titolo = [string]$c.Titolo; Stato = [string]$c.Stato; Azioni = 0; Ruolo = $null; Motivo = $null; Gesto = $null; Attivita = $null; Domanda = $null; Errore = $null; Avanzamento = $null; Predecessori = @(); Pr = $null; TogliAttesa = $false; InStatoDa = $null; Funzionalita = $null; AspettaFunzionalita = $false; Indicazioni = $null; CosaFare = @() }
+function Get-QueueLine($Cfg, $c, $areaEntry, $sc, $State, [string]$StatePath, $ctx, $Links = $null) {
+    $line = [ordered]@{ Id = [int]$c.Id; Title = [string]$c.Title; State = [string]$c.State; Actions = 0; Role = $null; Reason = $null; ManualAction = $null; Activity = $null; Question = $null; Error = $null; Progress = $null; Predecessors = @(); Pr = $null; TogliAttesa = $false; InStateSince = $null; FeatureGroup = $null; WaitForFeatureGroup = $false; Directions = $null; WhatToDo = @() }
     try {
-        $snap = Get-IstantaneaCard $Cfg $c $voce $sc $Stato $PercorsoStato $ctx
-        $d = Get-Decisione -Istantanea $snap -Contesto $ctx
+        $snap = Get-CardSnapshot $Cfg $c $areaEntry $sc $State $StatePath $ctx
+        $d = Get-Decision -Snapshot $snap -Context $ctx
         # il mentore e il buttare l'ambiente (D59) non muovono la card: non sono un lavoro pronto per il giro
-        $riga.Azioni = @(@($d.Azioni) | Where-Object { $_.Tipo -notin 'LanciaMentore', 'ButtaAmbienteCollaudo' }).Count
-        $riga.Motivo = $d.Motivo
+        $line.Actions = @(@($d.Actions) | Where-Object { $_.Type -notin 'LanciaMentore', 'ButtaAmbienteCollaudo' }).Count
+        $line.Reason = $d.Reason
         # un on-hold che lo smistatore sta per togliere non e una cosa per una persona (D51)
-        $riga.TogliAttesa = @(@($d.Azioni) | Where-Object { $_.Tipo -eq 'TogliAttesa' }).Count -gt 0
-        $lanci = @(@($d.Azioni) | Where-Object { $_.Tipo -eq 'LanciaSessione' })
-        $riga.Ruolo = if ($lanci.Count -gt 0) { [string]$lanci[0].Ruolo } elseif ($d.Motivo) { Get-Campo $d.Motivo 'Ruolo' } else { $null }
-        $riga.Gesto = Get-GestoAtteso -Istantanea $snap -Contesto $ctx
-        $riga.Attivita = Get-AttivitaOperatore -Istantanea $snap -Contesto $ctx -Decisione $d
+        $line.TogliAttesa = @(@($d.Actions) | Where-Object { $_.Type -eq 'TogliAttesa' }).Count -gt 0
+        $launches = @(@($d.Actions) | Where-Object { $_.Type -eq 'LanciaSessione' })
+        $line.Role = if ($launches.Count -gt 0) { [string]$launches[0].Role } elseif ($d.Reason) { Get-Field $d.Reason 'Role' } else { $null }
+        $line.ManualAction = Get-ExpectedManualAction -Snapshot $snap -Context $ctx
+        $line.Activity = Get-OperatorActivity -Snapshot $snap -Context $ctx -Decision $d
         # la domanda del responsabile puo essere piu vecchia di ultimoCommento (che l'istantanea salta): si rilegge tutto
-        if ($riga.Attivita -and $riga.Attivita.Attivita -eq 'rispondi') {
-            try { $riga.Domanda = Format-DomandaOperatore (Get-UltimoCommentoDiRuolo @(Get-AdoCommenti -Id $c.Id) 'responsabile') } catch { }
+        if ($line.Activity -and $line.Activity.Activity -eq 'rispondi') {
+            try { $line.Question = Format-OperatorQuestion (Get-LastRoleComment @(Get-AdoComments -Id $c.Id) 'responsabile') } catch { }
         }
-        $riga.Avanzamento = Get-AvanzamentoTask $Cfg $snap.Task
+        $line.Progress = Get-TaskProgress $Cfg $snap.Task
         # D57: la sezione "Cosa fare" scritta da Set-InAttesa, solo per la card che e in on-hold adesso. Una card messa in
         # on-hold prima di D57 non ha indicazioniAttesa: CosaFare resta vuoto e vista e supervisore fanno come prima.
-        if (@($c.Tag) -contains [string]$Cfg.Stati.tagAttesa) {
-            $riga.Indicazioni = Get-Campo $sc 'indicazioniAttesa'
-            $riga.CosaFare = @(Get-RigheCosaFare $riga.Indicazioni (Get-Campo $sc 'inAttesaPer'))
+        if (@($c.Tag) -contains [string]$Cfg.States.tagOnHold) {
+            $line.Directions = Get-Field $sc 'holdDirections'
+            $line.WhatToDo = @(Get-WhatToDoLines $line.Directions (Get-Field $sc 'onHoldFor'))
         }
-        $riga.Predecessori = @($snap.Predecessori)
-        $riga.Pr = New-PrVista $snap.Pr $voce
+        $line.Predecessors = @($snap.Predecessors)
+        $line.Pr = New-PrDashboard $snap.Pr $areaEntry
         # D52: la funzionalita della card (null se isolata). AspettaFunzionalita: una card In feature branch ha il lavoro nel ramo e segue la
         # chiusura: non ha niente da fare e non e un problema da segnalare. La chiusura in Draft, New o Ready to develop no: ha i suoi motivi
         # (le sorelle, la persona che la sposta in New), e senza un motivo deve restare segnalabile come ferma.
-        $riga.Funzionalita = New-FunzionalitaVista $snap.Funzionalita
-        if ($riga.Funzionalita) {
-            $chiave = Get-ChiaveStato $Cfg.Stati ([string]$c.Stato)
-            $riga.AspettaFunzionalita = ($chiave -eq 'inFeature')
+        $line.FeatureGroup = New-DashboardFeatureGroup $snap.FeatureGroup
+        if ($line.FeatureGroup) {
+            $key = Get-StateKey $Cfg.States ([string]$c.State)
+            $line.WaitForFeatureGroup = ($key -eq 'inFeatureBranch')
         }
         # da quando la card e nello stato in cui sta (l'ultimo ingresso nella storia): il supervisore lo usa per i rilasci in attesa
-        $ingresso = @(@($snap.Storia) | Where-Object { $null -ne $_ -and [string]$_.A -ieq [string]$c.Stato }) | Select-Object -Last 1
-        if ($ingresso) { $riga.InStatoDa = ConvertTo-DataUtc $ingresso.Quando }
+        $entry = @(@($snap.History) | Where-Object { $null -ne $_ -and [string]$_.To -ieq [string]$c.State }) | Select-Object -Last 1
+        if ($entry) { $line.InStateSince = ConvertTo-DataUtc $entry.When }
         # l'istantanea legge i predecessori solo in New e Ready to develop: per le catene la card gia oltre li rilegge, senza toccare la decisione.
         # In un try suo, dopo la PR: se non si legge la card resta nella sua colonna e la catena non la mostra.
         try {
-            $pc = @(if ((Get-ChiaveStato $Cfg.Stati ([string]$c.Stato)) -in 'nuova', 'pronto') { $snap.Predecessori } else { Get-PredecessoriCard $c $Stato })
+            $pc = @(if ((Get-StateKey $Cfg.States ([string]$c.State)) -in 'new', 'readyToDevelop') { $snap.Predecessors } else { Get-CardPredecessors $c $State })
             # FeatureId: una predecessora In feature branch della stessa Feature e unita (Test-PredecessoreUnito); le catene lo vogliono come lo smistatore
-            if ($pc.Count -gt 0 -and $null -ne $Collegamenti) { $Collegamenti.Add([pscustomobject]@{ Id = [int]$c.Id; Stato = [string]$c.Stato; Predecessori = $pc; FeatureId = $(if ($riga.Funzionalita) { $riga.Funzionalita.Feature } else { $null }) }) }
+            if ($pc.Count -gt 0 -and $null -ne $Links) { $Links.Add([pscustomobject]@{ Id = [int]$c.Id; State = [string]$c.State; Predecessors = $pc; FeatureId = $(if ($line.FeatureGroup) { $line.FeatureGroup.Feature } else { $null }) }) }
         } catch { }
     }
-    catch { $riga.Errore = $_.Exception.Message }
-    $riga
+    catch { $line.Error = $_.Exception.Message }
+    $line
 }

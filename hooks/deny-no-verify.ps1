@@ -20,29 +20,29 @@ $command = [string] $payload.tool_input.command
 if ([string]::IsNullOrWhiteSpace($command) -or $command -notmatch '(?i)\bgit\b') { exit 0 }
 
 # Heredoc bash (<<EOF, <<'EOF', <<-EOF) fino alla riga del terminatore; here-string PowerShell @' '@ e @" "@.
-$testo = [regex]::Replace($command, "(?s)<<-?\s*['""]?(\w+)['""]?.*?\n\s*\1\b", '')
-$testo = [regex]::Replace($testo, "(?s)@'.*?\n'@", '')
-$testo = [regex]::Replace($testo, '(?s)@".*?\n"@', '')
-$senzaVirgolette = [regex]::Replace($testo, "(?s)'[^']*'|""[^""]*""", '""')
+$text = [regex]::Replace($command, "(?s)<<-?\s*['""]?(\w+)['""]?.*?\n\s*\1\b", '')
+$text = [regex]::Replace($text, "(?s)@'.*?\n'@", '')
+$text = [regex]::Replace($text, '(?s)@".*?\n"@', '')
+$withoutQuotes = [regex]::Replace($text, "(?s)'[^']*'|""[^""]*""", '""')
 
-$motivo = $null
-if ($senzaVirgolette -match '(?i)--no-verify\b') { $motivo = '--no-verify' }
-elseif ($testo -match '(?i)\bcore\.hooksPath\b') { $motivo = 'core.hooksPath' }
+$reason = $null
+if ($withoutQuotes -match '(?i)--no-verify\b') { $reason = '--no-verify' }
+elseif ($text -match '(?i)\bcore\.hooksPath\b') { $reason = 'core.hooksPath' }
 else {
     # git commit -n (o -n dentro un gruppo di flag corti come -anm): per commit -n vuol dire --no-verify.
     # Si guarda solo il pezzo di comando fino al prossimo separatore.
-    foreach ($pezzo in ($senzaVirgolette -split '&&|\|\||[;|\n]')) {
-        if ($pezzo -match '(?i)\bgit\b.*\bcommit\b(.*)$' -and $Matches[1] -match '(?<=\s)-[a-zA-Z]*n[a-zA-Z]*\b') {
-            $motivo = 'commit -n'
+    foreach ($piece in ($withoutQuotes -split '&&|\|\||[;|\n]')) {
+        if ($piece -match '(?i)\bgit\b.*\bcommit\b(.*)$' -and $Matches[1] -match '(?<=\s)-[a-zA-Z]*n[a-zA-Z]*\b') {
+            $reason = 'commit -n'
             break
         }
     }
 }
 
-if (-not $motivo) { exit 0 }
+if (-not $reason) { exit 0 }
 
 [Console]::Error.WriteLine(@"
-Bloccato: il comando salta gli hook di git ($motivo).
+Bloccato: il comando salta gli hook di git ($reason).
 
 Gli hook di git sono controlli del repo. Se uno fallisce, leggi l'errore e correggi la causa.
 Se pensi che l'hook sbagli, dillo all'utente: saltarlo lo decide lui, e il comando lo lancia lui.

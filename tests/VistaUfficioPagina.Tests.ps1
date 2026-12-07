@@ -5,16 +5,16 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../src/VistaUfficio.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot '../src/VistaUfficioPagina.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot '../src/VistaUfficioEsempio.psm1') -Force
-    $script:Cartella = Get-CartellaGioco
-    $script:Js = (Get-ChildItem $script:Cartella -Filter '*.js' | ForEach-Object { Get-Content $_.FullName -Raw -Encoding UTF8 }) -join "`n"
-    $script:Cattivo = '</script><img src=x onerror=alert(1)> @@SCRIPT@@ "&'
-    function Modello-Cattivo {
-        $m = Get-ModelloUfficio -Ruoli 'dev' -Flusso 'dev' -Adesso ([datetime]'2026-11-24T10:00:00Z') -Quota @{ Blocco = $null; Uso = 0.2; Soglia = 0.9 } `
-            -Smistatore @{ InGiro = $false; Ultimo = ''; Prossimo = '' } -Secondi 5 `
-            -InCorso @([pscustomobject]@{ Id = 5; Ruolo = 'dev'; Titolo = $script:Cattivo; Task = $null; TitoloTask = $null; Minuti = 1; Token = 0; TokenTesto = $null; UrlCard = 'https://ado/5'; Chiave = 'inSviluppo' })
+    $script:Folder = Get-GameFolder
+    $script:Js = (Get-ChildItem $script:Folder -Filter '*.js' | ForEach-Object { Get-Content $_.FullName -Raw -Encoding UTF8 }) -join "`n"
+    $script:Bad = '</script><img src=x onerror=alert(1)> @@SCRIPT@@ "&'
+    function New-BadModel {
+        $m = Get-OfficeModel -Roles 'dev' -Flow 'dev' -Now ([datetime]'2026-11-24T10:00:00Z') -Quota @{ Block = $null; Usage = 0.2; Threshold = 0.9 } `
+            -Dispatcher @{ InCycle = $false; Last = ''; Next = '' } -Seconds 5 `
+            -InProgress @([pscustomobject]@{ Id = 5; Role = 'dev'; Title = $script:Bad; Task = $null; TaskTitle = $null; Minutes = 1; Token = 0; TokenText = $null; UrlCard = 'https://ado/5'; Key = 'inDevelopment' })
         $m
     }
-    function Dato-Incorporato([string]$Html) {
+    function Get-EmbeddedData([string]$Html) {
         $m = [regex]::Match($Html, '(?s)<script type="application/json" id="dati">(.*?)</script>')
         $m.Success | Should -BeTrue
         $m.Groups[1].Value | ConvertFrom-Json
@@ -23,22 +23,22 @@ BeforeAll {
 
 Describe 'New-PaginaUfficio: il testo dei dati non diventa mai markup' {
     It 'un titolo con tag e con il segnaposto resta dato: non chiude il blocco, non finisce nel codice' {
-        $h = New-PaginaUfficio (Modello-Cattivo)
+        $h = New-OfficePage (New-BadModel)
         $h | Should -Not -Match '</script><img'
-        $d = Dato-Incorporato $h
-        $d.personaggi[0].sessione.titolo | Should -Be $script:Cattivo
+        $d = Get-EmbeddedData $h
+        $d.characters[0].session.title | Should -Be $script:Bad
         # il segnaposto dello script e stato sostituito una volta sola, anche con un titolo che lo contiene
         ([regex]::Matches($h, [regex]::Escape('@@SCRIPT@@'))).Count | Should -Be 1   # solo quello del titolo, dentro il dato
     }
 
     It 'ConvertTo-JsonUfficio non scrive mai un segno di minore' {
-        (ConvertTo-JsonUfficio @{ titolo = '<b>x</b>' }) | Should -Not -Match '<'
-        ((ConvertTo-JsonUfficio @{ titolo = '<b>x</b>' }) | ConvertFrom-Json).titolo | Should -Be '<b>x</b>'
+        (ConvertTo-OfficeJson @{ title = '<b>x</b>' }) | Should -Not -Match '<'
+        ((ConvertTo-OfficeJson @{ title = '<b>x</b>' }) | ConvertFrom-Json).title | Should -Be '<b>x</b>'
     }
 
     It 'il codice del gioco non scrive HTML da stringhe: niente innerHTML, outerHTML, insertAdjacentHTML, document.write, eval, new Function' {
-        foreach ($vietato in 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setTimeout("', "setInterval('") {
-            $script:Js | Should -Not -Match ([regex]::Escape($vietato)) -Because "'$vietato' lascerebbe entrare markup dai dati"
+        foreach ($forbidden in 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setTimeout("', "setInterval('") {
+            $script:Js | Should -Not -Match ([regex]::Escape($forbidden)) -Because "'$forbidden' lascerebbe entrare markup dai dati"
         }
     }
 
@@ -52,17 +52,17 @@ Describe 'New-PaginaUfficio: il testo dei dati non diventa mai markup' {
 }
 
 Describe 'New-PaginaUfficio: nessuna risorsa esterna, nessuna uscita' {
-    BeforeAll { $script:Pagina = New-PaginaUfficio (Get-EsempioUfficio) }
+    BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'porta una Content-Security-Policy che ammette solo il proprio server' {
-        $script:Pagina | Should -Match 'http-equiv="Content-Security-Policy"'
-        $script:Pagina | Should -Match "default-src 'none'"
-        $script:Pagina | Should -Match "connect-src 'self'"
+        $script:Page | Should -Match 'http-equiv="Content-Security-Policy"'
+        $script:Page | Should -Match "default-src 'none'"
+        $script:Page | Should -Match "connect-src 'self'"
     }
 
     It 'non scarica nulla: nessun src, nessun link a stylesheet, nessun import, nessuna richiesta a un altro indirizzo' {
-        $script:Pagina | Should -Not -Match '(?i)<(script|img|iframe|link|source|video|audio)\b[^>]*\b(src|href)\s*='
-        $script:Pagina | Should -Not -Match '(?i)@import|url\(|importScripts|XMLHttpRequest|WebSocket|EventSource|sendBeacon'
+        $script:Page | Should -Not -Match '(?i)<(script|img|iframe|link|source|video|audio)\b[^>]*\b(src|href)\s*='
+        $script:Page | Should -Not -Match '(?i)@import|url\(|importScripts|XMLHttpRequest|WebSocket|EventSource|sendBeacon'
         # le uniche richieste di rete del codice sono la rilettura del dato dal proprio server
         ([regex]::Matches($script:Js, 'fetch\(')).Count | Should -Be 1
         $script:Js | Should -Match "fetch\('ufficio\.json"
@@ -74,7 +74,7 @@ Describe 'New-PaginaUfficio: nessuna risorsa esterna, nessuna uscita' {
 }
 
 Describe 'New-PaginaUfficio: le promesse del gioco' {
-    BeforeAll { $script:Pagina = New-PaginaUfficio (Get-EsempioUfficio) }
+    BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'ha un ciclo di gioco vero a passo fisso, con requestAnimationFrame' {
         $script:Js | Should -Match 'requestAnimationFrame'
@@ -83,8 +83,8 @@ Describe 'New-PaginaUfficio: le promesse del gioco' {
     }
 
     It 'disegna a risoluzione bassa scalata a multipli interi, senza sfumature' {
-        $script:Pagina | Should -Match 'width="320" height="224"'
-        $script:Pagina | Should -Match 'image-rendering: pixelated'
+        $script:Page | Should -Match 'width="320" height="224"'
+        $script:Page | Should -Match 'image-rendering: pixelated'
         $script:Js | Should -Match 'Math\.floor\(Math\.min\('
     }
 
@@ -103,7 +103,7 @@ Describe 'New-PaginaUfficio: le promesse del gioco' {
     }
 
     It 'chi vuole fermare il movimento ha un comando visibile e la scelta si ricorda fra un apertura e l altra' {
-        $script:Pagina | Should -Match 'id="tasto-movimento"'
+        $script:Page | Should -Match 'id="tasto-movimento"'
         $script:Js | Should -Match "localStorage\.setItem\('ufficio-movimento', 'fermo'\)"
         $script:Js | Should -Match "localStorage\.getItem\('ufficio-movimento'\)"
         $script:Js | Should -Not -Match "sessionStorage\.(get|set)Item\('ufficio-movimento'"
@@ -122,41 +122,41 @@ Describe 'New-PaginaUfficio: le promesse del gioco' {
     It 'e in sola lettura: nessuna richiesta che scrive' {
         $script:Js | Should -Not -Match "(?i)method:\s*'(POST|PUT|PATCH|DELETE)'"
         $script:Js | Should -Not -Match '(?i)<form\b'
-        $script:Pagina | Should -Not -Match '(?i)<form\b'
+        $script:Page | Should -Not -Match '(?i)<form\b'
     }
 }
 
 Describe 'Get-EsempioUfficio: la pagina d esempio mostra tutti i comportamenti' {
-    BeforeAll { $script:E = Get-EsempioUfficio }
+    BeforeAll { $script:E = Get-OfficeExample }
 
     It 'ha le scene per consegna e rimando, giornata di lavoro, pausa della quota, Azure DevOps giu e dati fermi' {
-        @($script:E.scenari).Count | Should -Be 6
-        $script:E.esempio | Should -BeTrue
+        @($script:E.scenarios).Count | Should -Be 6
+        $script:E.example | Should -BeTrue
     }
 
     It 'una scena senza sessioni ha una consegna in avanti, un rimando indietro e un agente in fila alla porta' {
-        $m = $script:E.scenari[0].modello
-        @($m.personaggi | Where-Object { $null -ne $_.sessione }).Count | Should -Be 0
-        @($m.consegne | Where-Object verso -eq 'avanti').Count | Should -BeGreaterOrEqual 1
-        @($m.consegne | Where-Object verso -eq 'indietro').Count | Should -BeGreaterOrEqual 1
-        @($m.fila).Count | Should -BeGreaterOrEqual 1
-        @($m.daFareTu).Count | Should -BeGreaterThan 1
+        $m = $script:E.scenarios[0].model
+        @($m.characters | Where-Object { $null -ne $_.session }).Count | Should -Be 0
+        @($m.deliveries | Where-Object direction -eq 'avanti').Count | Should -BeGreaterOrEqual 1
+        @($m.deliveries | Where-Object direction -eq 'indietro').Count | Should -BeGreaterOrEqual 1
+        @($m.lineup).Count | Should -BeGreaterOrEqual 1
+        @($m.forYouToDo).Count | Should -BeGreaterThan 1
     }
 
     It 'una scena ha le sessioni al lavoro e lo smistatore in giro, una la quota oltre la soglia, una Azure DevOps che non risponde' {
-        @($script:E.scenari[1].modello.personaggi | Where-Object { $null -ne $_.sessione }).Count | Should -BeGreaterOrEqual 2
-        $script:E.scenari[1].modello.smistatore.inGiro | Should -BeTrue
-        $script:E.scenari[3].modello.quota.stato | Should -Be 'riserva'
-        $script:E.scenari[4].modello.erroreAdo | Should -Not -BeNullOrEmpty
-        $script:E.scenari[4].modello.board | Should -BeNullOrEmpty
-        $script:E.scenari[5].fermoDaMinuti | Should -BeGreaterThan 0
+        @($script:E.scenarios[1].model.characters | Where-Object { $null -ne $_.session }).Count | Should -BeGreaterOrEqual 2
+        $script:E.scenarios[1].model.dispatcher.inCycle | Should -BeTrue
+        $script:E.scenarios[3].model.quota.state | Should -Be 'riserva'
+        $script:E.scenarios[4].model.adoError | Should -Not -BeNullOrEmpty
+        $script:E.scenarios[4].model.board | Should -BeNullOrEmpty
+        $script:E.scenarios[5].stoppedForMinutes | Should -BeGreaterThan 0
     }
 
     It 'una scena ha piu sessioni dello stesso ruolo (tavolo dei portatili) e una ne ha piu dei posti (open space)' {
-        @($script:E.scenari[1].modello.altreSessioni).Count | Should -BeGreaterOrEqual 2
-        @($script:E.scenari[2].modello.altreSessioni).Count | Should -BeGreaterThan 4   # i posti al tavolo (M.POSTI_TAVOLO)
+        @($script:E.scenarios[1].model.otherSessions).Count | Should -BeGreaterOrEqual 2
+        @($script:E.scenarios[2].model.otherSessions).Count | Should -BeGreaterThan 4   # i posti al tavolo (M.POSTI_TAVOLO)
         # al tavolo e nell'open space ci sono ruoli diversi, non solo dev
-        @($script:E.scenari[2].modello.altreSessioni | ForEach-Object ruolo | Sort-Object -Unique).Count | Should -BeGreaterOrEqual 3
+        @($script:E.scenarios[2].model.otherSessions | ForEach-Object role | Sort-Object -Unique).Count | Should -BeGreaterOrEqual 3
     }
 }
 
@@ -173,7 +173,7 @@ Describe 'L ufficio: una persona per sessione' {
         $script:Js | Should -Match "h\.tipo === 'openspace'\) \{ vaiStanza\('openspace'\)"
         $script:Js | Should -Match "h\.tipo === 'ufficio'\) \{ vaiStanza\('ufficio'\)"
         $script:Js | Should -Match "sessionStorage\.setItem\('ufficio-stanza'"
-        $script:Pagina | Should -Match 'id="cambia-stanza"'
+        $script:Page | Should -Match 'id="cambia-stanza"'
     }
 
     It 'nell open space si entra e si esce camminando lungo i corridoi, e dopo un ricarico ognuno torna al suo banco' {
@@ -188,21 +188,21 @@ Describe 'L ufficio: una persona per sessione' {
 
     It 'la pagina committata in docs/ e quella che lo script scrive adesso (i dati portano l ora: si confronta tutto il resto)' {
         $tmp = Join-Path $TestDrive 'esempio.html'
-        & (Join-Path $PSScriptRoot '../src/UfficioEsempio.ps1') -Percorso $tmp | Out-Null
-        $nuova = Get-Content $tmp -Raw -Encoding UTF8
-        $vecchia = Get-Content (Join-Path $PSScriptRoot '../docs/ufficio-esempio.html') -Raw -Encoding UTF8
+        & (Join-Path $PSScriptRoot '../src/UfficioEsempio.ps1') -Path $tmp | Out-Null
+        $new = Get-Content $tmp -Raw -Encoding UTF8
+        $old = Get-Content (Join-Path $PSScriptRoot '../docs/ufficio-esempio.html') -Raw -Encoding UTF8
         # senza i dati e con gli a capo uniformi: Git sul PC di chi clona puo scrivere i file con CRLF
-        $senzaDati = { param($t) [regex]::Replace($t, '(?s)<script type="application/json" id="dati">.*?</script>', '').Replace("`r`n", "`n") }
-        (& $senzaDati $nuova) | Should -Be (& $senzaDati $vecchia) -Because 'docs/ufficio-esempio.html va rigenerata con src/UfficioEsempio.ps1 quando cambia il gioco'
+        $withoutData = { param($t) [regex]::Replace($t, '(?s)<script type="application/json" id="dati">.*?</script>', '').Replace("`r`n", "`n") }
+        (& $withoutData $new) | Should -Be (& $withoutData $old) -Because 'docs/ufficio-esempio.html va rigenerata con src/UfficioEsempio.ps1 quando cambia il gioco'
     }
 }
 
 Describe 'La pagina dell ufficio dentro il pannello della vista (versione compatta)' {
-    BeforeAll { $script:Pagina = New-PaginaUfficio (Get-EsempioUfficio) }
+    BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'ha una versione compatta, scelta da ?compatto=1, senza un secondo gioco: e la stessa pagina' {
         $script:Js | Should -Match 'compatto=1'
-        $script:Pagina | Should -Match 'body\.compatto'
+        $script:Page | Should -Match 'body\.compatto'
     }
 
     It 'un clic su un personaggio avvisa la vista che lo ospita, che scorre alla colonna; se la vista non la ha, si apre la scheda' {
@@ -220,7 +220,7 @@ Describe 'La pagina dell ufficio dentro il pannello della vista (versione compat
 }
 
 Describe 'La pagina dell ufficio dice chi e chi e perche' {
-    BeforeAll { $script:Pagina = New-PaginaUfficio (Get-EsempioUfficio) }
+    BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'chi fa la fila alla porta mostra l id della card sopra la testa e, nella scheda e nell elenco, la card con il link e cosa serve' {
         $script:Js | Should -Match "G\.modello\.fila\[a\.slot\]"
@@ -240,10 +240,10 @@ Describe 'La pagina dell ufficio dice chi e chi e perche' {
 }
 
 Describe 'L ufficio: zoom e trascinamento' {
-    BeforeAll { $script:Pagina = New-PaginaUfficio (Get-EsempioUfficio) }
+    BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'ha i tasti per ingrandire, rimpicciolire e tornare alla misura che sta nello spazio' {
-        foreach ($id in 'zoom-piu', 'zoom-meno', 'zoom-adatta', 'zoom-livello') { $script:Pagina | Should -Match "id=`"$id`"" }
+        foreach ($id in 'zoom-piu', 'zoom-meno', 'zoom-adatta', 'zoom-livello') { $script:Page | Should -Match "id=`"$id`"" }
     }
 
     It 'lo zoom e a multipli interi (pixel nitidi), ha un massimo, e si ricorda' {

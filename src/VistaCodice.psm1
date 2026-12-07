@@ -4,11 +4,11 @@
 Set-StrictMode -Version Latest
 
 # Le date di scrittura dei file che fanno la vista: src/*.ps1, src/*.psm1 e config/*.json sotto la radice, per percorso relativo.
-function Get-DateCodice([string]$Radice) {
+function Get-CodeDate([string]$Root) {
     $d = @{}
     foreach ($sp in @(@('src', '*.ps1'), @('src', '*.psm1'), @('config', '*.json'))) {
-        $cartella = Join-Path $Radice $sp[0]
-        foreach ($f in @(Get-ChildItem -LiteralPath $cartella -File -Filter $sp[1] -ErrorAction SilentlyContinue)) {
+        $folder = Join-Path $Root $sp[0]
+        foreach ($f in @(Get-ChildItem -LiteralPath $folder -File -Filter $sp[1] -ErrorAction SilentlyContinue)) {
             $d["$($sp[0])/$($f.Name)"] = $f.LastWriteTimeUtc
         }
     }
@@ -16,19 +16,19 @@ function Get-DateCodice([string]$Radice) {
 }
 
 # Cosa e cambiato rispetto all'avvio, come testo stabile (stessi cambiamenti = stesso testo); $null se niente e cambiato.
-function Get-CambioCodice($Base, $Attuale) {
-    $diff = foreach ($k in @(@($Base.Keys) + @($Attuale.Keys) | Sort-Object -Unique)) {
+function Get-CodeChange($Base, $Current) {
+    $diff = foreach ($k in @(@($Base.Keys) + @($Current.Keys) | Sort-Object -Unique)) {
         $a = if ($Base.ContainsKey($k)) { $Base[$k].Ticks } else { 'assente' }
-        $b = if ($Attuale.ContainsKey($k)) { $Attuale[$k].Ticks } else { 'assente' }
+        $b = if ($Current.ContainsKey($k)) { $Current[$k].Ticks } else { 'assente' }
         if ($a -ne $b) { "$k=$b" }
     }
     if ($diff) { @($diff) -join ';' } else { $null }
 }
 
 # Riavvia solo se lo stesso cambiamento si vede in due giri di fila: un pull a meta scrittura cambia ancora al giro dopo.
-function Get-EsitoRiavvio($Base, $Attuale, $CambioPrecedente) {
-    $cambio = Get-CambioCodice $Base $Attuale
-    [pscustomobject]@{ Cambio = $cambio; Riavvia = ($null -ne $cambio -and $cambio -eq $CambioPrecedente) }
+function Get-RestartOutcome($Base, $Current, $PreviousChange) {
+    $change = Get-CodeChange $Base $Current
+    [pscustomobject]@{ Change = $change; Restart = ($null -ne $change -and $change -eq $PreviousChange) }
 }
 
 # ---- il supervisore -------------------------------------------------------------------------------------------------
@@ -36,15 +36,15 @@ function Get-EsitoRiavvio($Base, $Attuale, $CambioPrecedente) {
 # il codice di riavvio. I processi restano due qualunque sia il numero di riavvii (un rilancio dal figlio li annidarebbe).
 
 # Il codice con cui il figlio dice "il mio codice e cambiato, rilanciami". Un codice qualunque non e un riavvio.
-function Get-CodiceRiavvio { 75 }
+function Get-RestartCode { 75 }
 
 # Gli argomenti da dare al figlio: gli stessi dell'utente (switch senza valore, gli altri col valore). -Apri solo al primo
 # figlio: la pagina gia aperta si aggiorna da sola e a ogni merge si aprirebbe una scheda nuova.
-function Get-ArgomentiFiglio($Parametri, [bool]$Primo) {
+function Get-ChildArguments($Parameters, [bool]$First) {
     $a = [System.Collections.Generic.List[string]]::new()
-    foreach ($k in @($Parametri.Keys | Sort-Object)) {
-        if ($k -eq 'Apri' -and -not $Primo) { continue }
-        $v = $Parametri[$k]
+    foreach ($k in @($Parameters.Keys | Sort-Object)) {
+        if ($k -eq 'Open' -and -not $First) { continue }
+        $v = $Parameters[$k]
         if ($v -is [switch]) { if ($v.IsPresent) { $a.Add("-$k") } }
         else { $a.Add("-$k"); $a.Add([string]$v) }
     }
@@ -53,13 +53,13 @@ function Get-ArgomentiFiglio($Parametri, [bool]$Primo) {
 
 # Il ciclo: $AvviaFiglio riceve $true al primo giro e restituisce il codice di uscita del figlio (lo fa girare e aspetta).
 # Ritorna il codice con cui il supervisore deve terminare.
-function Invoke-SupervisoreVista([scriptblock]$AvviaFiglio) {
-    $primo = $true
+function Invoke-DashboardSupervisor([scriptblock]$StartChild) {
+    $first = $true
     while ($true) {
-        $codice = [int](& $AvviaFiglio $primo)
-        if ($codice -ne (Get-CodiceRiavvio)) { return $codice }
-        $primo = $false
+        $code = [int](& $StartChild $first)
+        if ($code -ne (Get-RestartCode)) { return $code }
+        $first = $false
     }
 }
 
-Export-ModuleMember -Function Get-DateCodice, Get-CambioCodice, Get-EsitoRiavvio, Get-CodiceRiavvio, Get-ArgomentiFiglio, Invoke-SupervisoreVista
+Export-ModuleMember -Function Get-CodeDate, Get-CodeChange, Get-RestartOutcome, Get-RestartCode, Get-ChildArguments, Invoke-DashboardSupervisor

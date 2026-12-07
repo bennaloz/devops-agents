@@ -17,7 +17,7 @@ Tutto ciò che dipende dall'ambiente sta in `config/`:
 
 | File | Cosa contiene | Cosa cambiare |
 | --- | --- | --- |
-| `config/mappa.json` | `organizzazione` (URL di Azure DevOps: `https://dev.azure.com/<org>` o `https://<org>.visualstudio.com`), `progettoBoard` (il progetto con la board delle card), `aree` (una per componente: area path, repo, cartella locale, progetto, pipeline di deploy, URL di Test) | Tutto: è la mappa dei tuoi repo |
+| `config/mappa.json` | `organization` (URL di Azure DevOps: `https://dev.azure.com/<org>` o `https://<org>.visualstudio.com`), `boardProject` (il progetto con la board delle card), `areas` (una per componente: area path, repo, cartella locale, progetto, pipeline di deploy, URL di Test) | Tutto: è la mappa dei tuoi repo |
 | `config/stati.json` | I nomi degli stati e dei tag del processo della board | I nomi delle colonne se il tuo processo li chiama diversamente |
 | `config/ruoli.json` | Modello, sforzo, strumenti e brief di ogni ruolo | Modelli e sforzo secondo il tuo abbonamento |
 | `config/limiti.json` | Sessioni contemporanee, giri di revisione, soglie di quota | Secondo quanto vuoi spendere |
@@ -44,18 +44,18 @@ la voce dell'area in `config/mappa.json`.
 {
   "area": "DevOps.Agents\\Web",
   "repo": "Acme.Web",
-  "cartella": "C:/develop/GIT/Acme.Web",
-  "progettoAdo": "Acme.Web",
-  "sorgente": "github",
-  "repoGithub": "acme/web",
-  "componente": "web",
+  "folder": "C:/develop/GIT/Acme.Web",
+  "adoProject": "Acme.Web",
+  "source": "github",
+  "githubRepo": "acme/web",
+  "component": "web",
   "pipelineDeploy": 120,
   "urlTest": "https://srv-app-test:5600"
 }
 ```
 
-Senza `sorgente`, o con `"ado"`, non cambia niente. Per il repo di questa suite (la PR della memoria dei ruoli) vale la
-voce facoltativa `"attrezzi": { "repo": "DevOps.Agents", "sorgente": "github", "repoGithub": "<owner>/<repo>" }`.
+Senza `source`, o con `"ado"`, non cambia niente. Per il repo di questa suite (la PR della memoria dei ruoli) vale la
+voce facoltativa `"tools": { "repo": "DevOps.Agents", "source": "github", "githubRepo": "<owner>/<repo>" }`.
 Chi decide (`Decisioni.psm1`) non sa dove sta il codice: le funzioni sui repo di `src/Ado.psm1` guardano la sorgente
 dell'area e passano da `src/GitHub.psm1`, che restituisce gli stessi oggetti.
 

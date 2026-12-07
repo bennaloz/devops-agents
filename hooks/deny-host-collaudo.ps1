@@ -24,52 +24,52 @@ catch {
     exit 0
 }
 
-$testo = (@([string] $payload.tool_input.command, [string] $payload.tool_input.url) | Where-Object { $_ }) -join "`n"
-if ([string]::IsNullOrWhiteSpace($testo)) { exit 0 }
+$text = (@([string] $payload.tool_input.command, [string] $payload.tool_input.url) | Where-Object { $_ }) -join "`n"
+if ([string]::IsNullOrWhiteSpace($text)) { exit 0 }
 
-$mappa = Join-Path (Split-Path $PSScriptRoot -Parent) 'config/mappa.json'
-$ammessi = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($h in 'acme.visualstudio.com', 'dev.azure.com', 'localhost', '127.0.0.1') { [void] $ammessi.Add($h) }
+$map = Join-Path (Split-Path $PSScriptRoot -Parent) 'config/mappa.json'
+$allowed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($h in 'acme.visualstudio.com', 'dev.azure.com', 'localhost', '127.0.0.1') { [void] $allowed.Add($h) }
 try {
-    $mp = Get-Content -LiteralPath $mappa -Raw -Encoding UTF8 | ConvertFrom-Json
+    $mapData = Get-Content -LiteralPath $map -Raw -Encoding UTF8 | ConvertFrom-Json
     # un'area con il codice su GitHub: il collaudatore legge PR e run da GitHub come da Azure DevOps
-    if (@($mp.aree | Where-Object { $_ -and $_.PSObject.Properties['sorgente'] -and $_.sorgente -eq 'github' }).Count -gt 0) { foreach ($h in 'github.com', 'api.github.com') { [void] $ammessi.Add($h) } }
-    if ($mp.PSObject.Properties['organizzazione'] -and $mp.organizzazione -and ([uri] $mp.organizzazione).Host) { [void] $ammessi.Add(([uri] $mp.organizzazione).Host) }
-    foreach ($a in $mp.aree) {
-        if ($a.urlTest -and ([uri] $a.urlTest).Host) { [void] $ammessi.Add(([uri] $a.urlTest).Host) }
+    if (@($mapData.areas | Where-Object { $_ -and $_.PSObject.Properties['source'] -and $_.source -eq 'github' }).Count -gt 0) { foreach ($h in 'github.com', 'api.github.com') { [void] $allowed.Add($h) } }
+    if ($mapData.PSObject.Properties['organization'] -and $mapData.organization -and ([uri] $mapData.organization).Host) { [void] $allowed.Add(([uri] $mapData.organization).Host) }
+    foreach ($a in $mapData.areas) {
+        if ($a.urlTest -and ([uri] $a.urlTest).Host) { [void] $allowed.Add(([uri] $a.urlTest).Host) }
     }
 }
 catch {
-    Deny "Bloccato: non riesco a leggere gli host di Test da $mappa ($_). Chiudi con ESITO=bloccato."
+    Deny "Bloccato: non riesco a leggere gli host di Test da $map ($_). Chiudi con ESITO=bloccato."
 }
 
 # D59: l'host degli ambienti Docker di collaudo (oggi localhost, domani un server)
-$fileCollaudo = Join-Path (Split-Path $PSScriptRoot -Parent) 'config/collaudo.json'
-if (Test-Path -LiteralPath $fileCollaudo) {
+$acceptanceFile = Join-Path (Split-Path $PSScriptRoot -Parent) 'config/collaudo.json'
+if (Test-Path -LiteralPath $acceptanceFile) {
     try {
-        $hostCollaudo = [string](Get-Content -LiteralPath $fileCollaudo -Raw -Encoding UTF8 | ConvertFrom-Json).host
-        if ($hostCollaudo) { [void] $ammessi.Add($hostCollaudo) }
+        $acceptanceHost = [string](Get-Content -LiteralPath $acceptanceFile -Raw -Encoding UTF8 | ConvertFrom-Json).host
+        if ($acceptanceHost) { [void] $allowed.Add($acceptanceHost) }
     }
     catch {
-        Deny "Bloccato: non riesco a leggere l'host degli ambienti di collaudo da $fileCollaudo ($_). Chiudi con ESITO=bloccato."
+        Deny "Bloccato: non riesco a leggere l'host degli ambienti di collaudo da $acceptanceFile ($_). Chiudi con ESITO=bloccato."
     }
 }
 
-$trovati = [System.Collections.Generic.List[string]]::new()
+$found = [System.Collections.Generic.List[string]]::new()
 # http(s)://[utente@]host[:porta]
-foreach ($m in [regex]::Matches($testo, '(?i)\bhttps?://(?:[^/\s@"''`]*@)?(?<h>[^/:\s"''`?#\)\]]+)')) { $trovati.Add($m.Groups['h'].Value) }
+foreach ($m in [regex]::Matches($text, '(?i)\bhttps?://(?:[^/\s@"''`]*@)?(?<h>[^/:\s"''`?#\)\]]+)')) { $found.Add($m.Groups['h'].Value) }
 # host senza schema: dopo -Uri, o come primo argomento non-opzione di curl / wget
 $senza = '(?i)(?:-Uri\s+|\b(?:curl|wget)(?:\.exe)?\s+(?:-\S+\s+)*)["'']?(?<h>[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+)(?::\d+)?(?:[/"''\s;|&]|$)'
-foreach ($m in [regex]::Matches($testo, $senza)) {
+foreach ($m in [regex]::Matches($text, $senza)) {
     $h = $m.Groups['h'].Value
     if ($h -match '^(?i)https?$') { continue }
-    $trovati.Add($h)
+    $found.Add($h)
 }
 
-foreach ($h in $trovati) {
+foreach ($h in $found) {
     # un host costruito con variabili ($, {, %) non si puo valutare: passa
     if ($h -match '[${}%]') { continue }
-    if (-not $ammessi.Contains($h.TrimEnd('.'))) {
+    if (-not $allowed.Contains($h.TrimEnd('.'))) {
         Deny @"
 Bloccato: l'host '$h' non e' tra quelli che il collaudatore puo chiamare.
 

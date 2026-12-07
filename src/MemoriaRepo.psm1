@@ -7,37 +7,37 @@ foreach ($m in 'Comune', 'Config', 'Ado', 'Worktree', 'Memoria') { Import-Module
 # memoria e quale parte vale. Il formato dei file e in Memoria.psm1 (pure funzioni sui testi), qui non si legge un file.
 
 # Il ramo e la PR della memoria sono uno solo: le lezioni in prova stanno tutte sul ramo, nella stessa PR verso develop.
-$script:RamoMemoria = 'memoria/in-prova'
+$script:MemoryBranch = 'memoria/in-prova'
 # La PR della memoria sta nel repo degli attrezzi, non in quello di un prodotto.
-$script:RepoAdoMemoria = 'DevOps.Agents'
-$script:CartellaMemoria = 'memoria'
+$script:MemoryAdoRepo = 'DevOps.Agents'
+$script:MemoryFolder = 'memoria'
 
-function Get-RamoMemoria { $script:RamoMemoria }
-function Get-RifInProva { "origin/$script:RamoMemoria" }
-function Get-RepoAdoMemoria { $script:RepoAdoMemoria }
+function Get-MemoryBranch { $script:MemoryBranch }
+function Get-TrialRef { "origin/$script:MemoryBranch" }
+function Get-MemoryAdoRepo { $script:MemoryAdoRepo }
 # Il repo della memoria sta nel progetto della board.
-function Get-ProgettoMemoria { [string](Get-Config).Mappa.progettoBoard }
+function Get-MemoryProject { [string](Get-Config).Map.boardProject }
 
-function Get-CartellaMemoria([string]$Ruolo) { if ($Ruolo) { "$script:CartellaMemoria/$Ruolo" } else { $script:CartellaMemoria } }
+function Get-MemoryFolder([string]$Role) { if ($Role) { "$script:MemoryFolder/$Role" } else { $script:MemoryFolder } }
 # Il percorso (relativo alla radice git) del file di un ruolo: <nome> e "comune" o il nome di un repo.
-function Get-PercorsoMemoria([Parameter(Mandatory)][string]$Ruolo, [Parameter(Mandatory)][string]$Nome) { "$(Get-CartellaMemoria $Ruolo)/$Nome.md" }
+function Get-MemoryPath([Parameter(Mandatory)][string]$Role, [Parameter(Mandatory)][string]$Name) { "$(Get-MemoryFolder $Role)/$Name.md" }
 
 # ---- git ----------------------------------------------------------------------------------------------------------
 
 # Il testo di un file a un riferimento git, o $null se non c'e. L'uscita di git si decodifica in UTF-8: le lezioni hanno
 # accenti, e con la tabella di caratteri della console "Perché" non si riconoscerebbe piu.
-function Get-TestoGit([string]$Cartella, [string]$Ref, [string]$Percorso) {
+function Get-GitText([string]$Folder, [string]$Ref, [string]$Path) {
     $prima = [Console]::OutputEncoding
     try {
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-        $r = Invoke-Git $Cartella 'show', "${Ref}:$Percorso" -ConsentiErrore
+        $r = Invoke-Git $Folder 'show', "${Ref}:$Path" -AllowError
     }
     finally { [Console]::OutputEncoding = $prima }
-    if ($r.Codice -eq 0) { $r.Uscita } else { $null }
+    if ($r.Code -eq 0) { $r.Output } else { $null }
 }
 
-function Test-RifGit([string]$Cartella, [string]$Ref) {
-    (Invoke-Git $Cartella 'rev-parse', '--verify', '--quiet', $Ref -ConsentiErrore).Codice -eq 0
+function Test-GitRef([string]$Folder, [string]$Ref) {
+    (Invoke-Git $Folder 'rev-parse', '--verify', '--quiet', $Ref -AllowError).Code -eq 0
 }
 
 # Gli id che il ruolo ha avuto in tutta la storia: develop, il ramo in prova su origin e il reflog del ramo locale (dove
@@ -45,32 +45,32 @@ function Test-RifGit([string]$Cartella, [string]$Ref) {
 # commento che lo citano punterebbero a un'altra lezione. Restituisce le righe "### <id>" trovate, in modo che si possano
 # dare a Get-ProssimoIdLezione come testo. Il reflog di git scade (30 giorni per i commit non raggiungibili): oltre,
 # un id di una lezione abbandonata puo tornare, ed e il limite noto.
-function Get-IntestazioniStoricheRuolo {
+function Get-HistoricalRoleHeaders {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Cartella, [Parameter(Mandatory)][string]$Ruolo)
-    $dir = Get-CartellaMemoria $Ruolo
-    $testo = [System.Text.StringBuilder]::new()
-    $refs = @('origin/develop', (Get-RifInProva)) | Where-Object { Test-RifGit $Cartella $_ }
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Role)
+    $dir = Get-MemoryFolder $Role
+    $text = [System.Text.StringBuilder]::new()
+    $refs = @('origin/develop', (Get-TrialRef)) | Where-Object { Test-GitRef $Folder $_ }
     if ($refs) {
-        [void]$testo.AppendLine((Invoke-Git $Cartella (@('log', '--format=', '-p', '--no-renames') + $refs + @('--', $dir)) -ConsentiErrore).Uscita)
+        [void]$text.AppendLine((Invoke-Git $Folder (@('log', '--format=', '-p', '--no-renames') + $refs + @('--', $dir)) -AllowError).Output)
     }
-    $locale = "refs/heads/$script:RamoMemoria"
-    if (Test-RifGit $Cartella $locale) {
-        [void]$testo.AppendLine((Invoke-Git $Cartella 'log', '-g', '--format=', '-p', '--no-renames', $locale, '--', $dir -ConsentiErrore).Uscita)
+    $local = "refs/heads/$script:MemoryBranch"
+    if (Test-GitRef $Folder $local) {
+        [void]$text.AppendLine((Invoke-Git $Folder 'log', '-g', '--format=', '-p', '--no-renames', $local, '--', $dir -AllowError).Output)
     }
-    $trovate = [regex]::Matches($testo.ToString(), '(?m)^[ +-](###\s+' + [regex]::Escape($Ruolo) + '-\d+)\s*$')
-    @($trovate | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique) -join "`n"
+    $foundVersions = [regex]::Matches($text.ToString(), '(?m)^[ +-](###\s+' + [regex]::Escape($Role) + '-\d+)\s*$')
+    @($foundVersions | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique) -join "`n"
 }
 
 # ---- Azure DevOps --------------------------------------------------------------------------------------------------
 
 # Le PR della memoria, di ogni stato. Un errore si propaga: chi legge ripiega su develop, chi scrive si ferma.
-function Get-PrMemoria {
+function Get-PrMemory {
     [CmdletBinding()]
-    param([string]$Progetto, [string]$RepoAdo)
-    if (-not $Progetto) { $Progetto = Get-ProgettoMemoria }
-    if (-not $RepoAdo) { $RepoAdo = Get-RepoAdoMemoria }
-    @(Get-AdoPrDelRamo -Progetto $Progetto -Repo $RepoAdo -Ramo $script:RamoMemoria)
+    param([string]$Project, [string]$RepoAdo)
+    if (-not $Project) { $Project = Get-MemoryProject }
+    if (-not $RepoAdo) { $RepoAdo = Get-MemoryAdoRepo }
+    @(Get-AdoBranchPr -Project $Project -Repo $RepoAdo -Branch $script:MemoryBranch)
 }
 
 # Da dove parte una scrittura (cartella = un clone con i riferimenti aggiornati da un fetch). Restituisce
@@ -82,23 +82,23 @@ function Get-PrMemoria {
 # Le lezioni di un ramo si buttano solo se qualcuno le ha chiuse: PR unita (la testa e in develop) o chiusa su quella
 # testa. Un ramo con commit non in develop e nessuna PR che li copra (il push era riuscito e la creazione della PR no)
 # riparte dal ramo, e la scrittura crea la PR. Se le PR non si leggono, lancia: meglio non scrivere che indovinare.
-function Get-BaseScrittura {
+function Get-WriteBase {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Cartella, [string]$Progetto, [string]$RepoAdo)
-    $prs = @(Get-PrMemoria -Progetto $Progetto -RepoAdo $RepoAdo)
-    $attiva = $prs | Where-Object Stato -eq 'active' | Select-Object -First 1
-    $rif = Get-RifInProva
-    $risultato = { param($base, $forza, $pr, $motivo) [pscustomobject]@{ Base = $base; Forza = $forza; Pr = $pr; Motivo = $motivo } }
+    param([Parameter(Mandatory)][string]$Folder, [string]$Project, [string]$RepoAdo)
+    $prs = @(Get-PrMemory -Project $Project -RepoAdo $RepoAdo)
+    $activate = $prs | Where-Object State -eq 'active' | Select-Object -First 1
+    $ref = Get-TrialRef
+    $result = { param($base, $force, $pr, $reason) [pscustomobject]@{ Base = $base; Force = $force; Pr = $pr; Reason = $reason } }
 
-    if (-not (Test-RifGit $Cartella $rif)) { return & $risultato 'origin/develop' $false $attiva 'il ramo in prova non c e su origin' }
-    if ($attiva) { return & $risultato $rif $false $attiva 'c e una PR attiva' }
-    if ((Invoke-Git $Cartella 'merge-base', '--is-ancestor', $rif, 'origin/develop' -ConsentiErrore).Codice -eq 0) {
-        return & $risultato 'origin/develop' $true $null 'la testa del ramo in prova e gia in develop'
+    if (-not (Test-GitRef $Folder $ref)) { return & $result 'origin/develop' $false $activate 'il ramo in prova non c e su origin' }
+    if ($activate) { return & $result $ref $false $activate 'c e una PR attiva' }
+    if ((Invoke-Git $Folder 'merge-base', '--is-ancestor', $ref, 'origin/develop' -AllowError).Code -eq 0) {
+        return & $result 'origin/develop' $true $null 'la testa del ramo in prova e gia in develop'
     }
-    $testa = Invoke-Git $Cartella 'rev-parse', $rif
-    $chiusa = $prs | Where-Object { $_.Stato -ne 'active' -and $_.CommitSorgente -eq $testa } | Select-Object -First 1
-    if ($chiusa) { return & $risultato 'origin/develop' $true $null "la PR $($chiusa.Id) ($($chiusa.Stato)) ha chiuso la testa del ramo" }
-    & $risultato $rif $false $null 'il ramo ha commit che nessuna PR copre: si riparte da li e la PR si crea'
+    $head = Invoke-Git $Folder 'rev-parse', $ref
+    $closed = $prs | Where-Object { $_.State -ne 'active' -and $_.SourceCommit -eq $head } | Select-Object -First 1
+    if ($closed) { return & $result 'origin/develop' $true $null "la PR $($closed.Id) ($($closed.State)) ha chiuso la testa del ramo" }
+    & $result $ref $false $null 'il ramo ha commit che nessuna PR copre: si riparte da li e la PR si crea'
 }
 
 # ---- la lettura per chi serve la memoria a una sessione --------------------------------------------------------------
@@ -110,31 +110,31 @@ function Get-BaseScrittura {
 # Sono 4 e non 5 perche la vista rilegge le lezioni ogni 300 secondi: con la stessa durata un ciclo potrebbe cadere ancora
 # dentro la cache e vedere i dati nuovi solo dieci minuti dopo; con meno di 300 secondi ogni ciclo trova la cache scaduta.
 # Le scritture (Get-BaseScrittura) non passano di qui: decidono su Get-PrMemoria, sempre fresco.
-$script:DurataLetturaRemota = [timespan]::FromMinutes(4)
-$script:LettureRemote = @{}
+$script:RemoteReadingDuration = [timespan]::FromMinutes(4)
+$script:RemoteReadings = @{}
 # Il solo punto in cui si legge l'ora: i test la sostituiscono per far passare i 4 minuti.
-function Get-AdessoMemoria { [datetime]::UtcNow }
+function Get-MemoryNow { [datetime]::UtcNow }
 
 # L'esito di fetch e PR per una radice: Fetch (il motivo se e fallito, o $null), PrAttiva (vero se c'e una PR attiva del ramo in
 # prova) ed ErrorePr (il motivo se le PR non si sono lette). Si ricorda anche un fallimento: riprovare a ogni lettura una rete
 # che non risponde allungherebbe ogni lancio. Se il fetch stesso lancia (radice inesistente) non si ricorda niente.
-function Get-LetturaRemota {
+function Get-RemoteRead {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Radice, [string]$Progetto, [string]$RepoAdo)
-    $chiave = "$Radice|$Progetto|$RepoAdo"
-    $adesso = Get-AdessoMemoria
-    $nota = $script:LettureRemote[$chiave]
-    if ($nota -and ($adesso - $nota.Quando) -lt $script:DurataLetturaRemota) { return $nota }
-    $fetch = Invoke-Git $Radice 'fetch', '--prune', 'origin' -ConsentiErrore
-    $nota = @{ Quando = $adesso; Fetch = $null; PrAttiva = $false; ErrorePr = $null }
-    if ($fetch.Codice -ne 0) { $nota.Fetch = "fetch fallito, letti i riferimenti git che ci sono: $($fetch.Uscita)" }
+    param([Parameter(Mandatory)][string]$Root, [string]$Project, [string]$RepoAdo)
+    $key = "$Root|$Project|$RepoAdo"
+    $now = Get-MemoryNow
+    $note = $script:RemoteReadings[$key]
+    if ($note -and ($now - $note.When) -lt $script:RemoteReadingDuration) { return $note }
+    $fetch = Invoke-Git $Root 'fetch', '--prune', 'origin' -AllowError
+    $note = @{ When = $now; Fetch = $null; ActivePr = $false; PrError = $null }
+    if ($fetch.Code -ne 0) { $note.Fetch = "fetch fallito, letti i riferimenti git che ci sono: $($fetch.Output)" }
     # le PR si leggono solo se develop c'e: senza non c'e memoria da servire e la chiamata sarebbe sprecata
-    if (Test-RifGit $Radice 'origin/develop') {
-        try { $nota.PrAttiva = $null -ne (Get-PrMemoria -Progetto $Progetto -RepoAdo $RepoAdo | Where-Object Stato -eq 'active' | Select-Object -First 1) }
-        catch { $nota.ErrorePr = "le PR della memoria non si leggono, solo develop: $($_.Exception.Message)" }
+    if (Test-GitRef $Root 'origin/develop') {
+        try { $note.ActivePr = $null -ne (Get-PrMemory -Project $Project -RepoAdo $RepoAdo | Where-Object State -eq 'active' | Select-Object -First 1) }
+        catch { $note.PrError = "le PR della memoria non si leggono, solo develop: $($_.Exception.Message)" }
     }
-    $script:LettureRemote[$chiave] = $nota
-    $nota
+    $script:RemoteReadings[$key] = $note
+    $note
 }
 
 # I testi di comune.md e <repo>.md del ruolo, su develop e sul ramo in prova. Il ramo in prova si legge solo se c'e una PR
@@ -146,43 +146,43 @@ function Get-LetturaRemota {
 #   Motivi        i guasti che hanno ridotto la lettura (fetch, PR illeggibili, develop assente); vuoto se tutto e andato
 #   File          Nome ('comune' o il repo), Develop, InProva (testi, $null se il file o il ramo non ci sono): si
 #                 compongono con Get-LezioniConEtichetta
-function Get-MemoriaDelRuolo {
+function Get-RoleMemory {
     [CmdletBinding()]
     param(
         # la radice git da cui leggere (un clone con origin): la copia principale degli attrezzi
-        [Parameter(Mandatory)][string]$Radice, [Parameter(Mandatory)][string]$Ruolo, [Parameter(Mandatory)][string]$Repo,
-        [string]$Progetto, [string]$RepoAdo
+        [Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Role, [Parameter(Mandatory)][string]$Repo,
+        [string]$Project, [string]$RepoAdo
     )
-    $motivi = [System.Collections.Generic.List[string]]::new()
+    $reasons = [System.Collections.Generic.List[string]]::new()
     $file = @()
-    $disponibile = $false
-    $inProva = $false
+    $available = $false
+    $inTrial = $false
     try {
-        $lettura = Get-LetturaRemota -Radice $Radice -Progetto $Progetto -RepoAdo $RepoAdo
-        if ($lettura.Fetch) { $motivi.Add($lettura.Fetch) }
-        if (-not (Test-RifGit $Radice 'origin/develop')) {
-            $motivi.Add("origin/develop non si legge in ${Radice}: niente memoria")
+        $reading = Get-RemoteRead -Root $Root -Project $Project -RepoAdo $RepoAdo
+        if ($reading.Fetch) { $reasons.Add($reading.Fetch) }
+        if (-not (Test-GitRef $Root 'origin/develop')) {
+            $reasons.Add("origin/develop non si legge in ${Root}: niente memoria")
         }
         else {
-            $disponibile = $true
-            if ($lettura.ErrorePr) { $motivi.Add($lettura.ErrorePr) }
-            elseif ($lettura.PrAttiva) {
-                if (Test-RifGit $Radice (Get-RifInProva)) { $inProva = $true }
-                else { $motivi.Add("c'e una PR attiva ma $(Get-RifInProva) non si legge: solo develop") }
+            $available = $true
+            if ($reading.PrError) { $reasons.Add($reading.PrError) }
+            elseif ($reading.ActivePr) {
+                if (Test-GitRef $Root (Get-TrialRef)) { $inTrial = $true }
+                else { $reasons.Add("c'e una PR attiva ma $(Get-TrialRef) non si legge: solo develop") }
             }
-            $file = @(foreach ($nome in @('comune', $Repo) | Select-Object -Unique) {
-                    $p = Get-PercorsoMemoria -Ruolo $Ruolo -Nome $nome
+            $file = @(foreach ($name in @('comune', $Repo) | Select-Object -Unique) {
+                    $p = Get-MemoryPath -Role $Role -Name $name
                     [pscustomobject]@{
-                        Nome    = $nome
-                        Develop = Get-TestoGit $Radice 'origin/develop' $p
-                        InProva = $(if ($inProva) { Get-TestoGit $Radice (Get-RifInProva) $p } else { $null })
+                        Name    = $name
+                        Develop = Get-GitText $Root 'origin/develop' $p
+                        InTrial = $(if ($inTrial) { Get-GitText $Root (Get-TrialRef) $p } else { $null })
                     }
                 })
         }
     }
-    catch { $motivi.Add("la memoria non si legge: $($_.Exception.Message)"); $disponibile = $false; $inProva = $false; $file = @() }
-    [pscustomobject]@{ Ruolo = $Ruolo; Repo = $Repo; Disponibile = $disponibile; InProvaUsato = $inProva; Motivi = @($motivi); File = $file }
+    catch { $reasons.Add("la memoria non si legge: $($_.Exception.Message)"); $available = $false; $inTrial = $false; $file = @() }
+    [pscustomobject]@{ Role = $Role; Repo = $Repo; Available = $available; TrialUsed = $inTrial; Reasons = @($reasons); File = $file }
 }
 
-Export-ModuleMember -Function Get-RamoMemoria, Get-RifInProva, Get-RepoAdoMemoria, Get-ProgettoMemoria, Get-CartellaMemoria, Get-PercorsoMemoria,
-    Get-TestoGit, Test-RifGit, Get-IntestazioniStoricheRuolo, Get-PrMemoria, Get-BaseScrittura, Get-MemoriaDelRuolo
+Export-ModuleMember -Function Get-MemoryBranch, Get-TrialRef, Get-MemoryAdoRepo, Get-MemoryProject, Get-MemoryFolder, Get-MemoryPath,
+    Get-GitText, Test-GitRef, Get-HistoricalRoleHeaders, Get-PrMemory, Get-WriteBase, Get-RoleMemory

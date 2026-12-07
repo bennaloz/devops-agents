@@ -7,54 +7,54 @@ Import-Module (Join-Path $PSScriptRoot 'Aggiornamento.psm1') -Global
 # scrive aggiornamento.json) e il disegno e di VistaHtml.psm1 (Format-SezioneSuite). La vista non aggiorna niente: legge.
 
 # Una frase per requisito mancante, per la vista, il log e Telegram. Legge sia la forma di Get-RequisitiMancanti sia quella salvata in aggiornamento.json.
-function Format-RequisitoMancante($R) {
-    $nome = [string](Get-Campo $R 'Nome'); if (-not $nome) { $nome = [string](Get-Campo $R 'nome') }
-    $rich = [string](Get-Campo $R 'Richiesta'); if (-not $rich) { $rich = [string](Get-Campo $R 'richiesta') }
-    $trov = [string](Get-Campo $R 'Trovata'); if (-not $trov) { $trov = [string](Get-Campo $R 'trovata') }
-    if ($trov) { "$nome`: serve la versione $rich o piu nuova, c'e la $trov" } else { "$nome`: serve la versione $rich o piu nuova, ma non e installato o non risponde" }
+function Format-MissingRequirement($R) {
+    $name = [string](Get-Field $R 'Name'); if (-not $name) { $name = [string](Get-Field $R 'name') }
+    $request = [string](Get-Field $R 'Request'); if (-not $request) { $request = [string](Get-Field $R 'request') }
+    $trov = [string](Get-Field $R 'Found'); if (-not $trov) { $trov = [string](Get-Field $R 'found') }
+    if ($trov) { "$name`: serve la versione $request o piu nuova, c'e la $trov" } else { "$name`: serve la versione $request o piu nuova, ma non e installato o non risponde" }
 }
 
 # Cosa mostra la vista (riquadro Suite) dallo stato di aggiornamento.json e dall'interruttore di impostazioni.json. Solo regole di
 # lettura: la vista non aggiorna niente. Stato e la frase dell'ultimo esito, Allarme dice se chi guarda deve fare qualcosa.
-function ConvertTo-ModelloSuite($Stato, [bool]$Automatico) {
-    $m = [ordered]@{ Letto = $false; Canale = $null; Automatico = $Automatico; Installata = 'non nota'; Disponibile = $null; UltimoControllo = 'mai'
-        ErroreControllo = $null; Esito = $null; Stato = 'nessun controllo ancora fatto dal supervisore'; Allarme = $false; Pr = @() }
-    if ($null -eq $Stato -or @($Stato.Keys).Count -eq 0) { return [pscustomobject]$m }
-    $m.Letto = $true
-    $m.Canale = [string](Get-Campo $Stato 'canale')
-    $m.Installata = Format-VersioneSuite (Get-Campo $Stato 'installata')
-    $disp = Get-Campo $Stato 'disponibile'
-    $m.Disponibile = if ($disp) { Format-VersioneSuite $disp } else { $null }
-    $c = ConvertTo-DataUtc (Get-Campo $Stato 'ultimoControllo')
-    $m.UltimoControllo = if ($c) { $c.ToLocalTime().ToString('dd/MM HH:mm', [cultureinfo]::InvariantCulture) } else { 'mai' }
-    $m.ErroreControllo = [string](Get-Campo $Stato 'erroreControllo')
-    $m.Pr = @(@(Get-Campo $Stato 'prInArrivo') | Where-Object { $null -ne $_ } | ForEach-Object { [pscustomobject]@{ Numero = [int](Get-Campo $_ 'numero'); Titolo = [string](Get-Campo $_ 'titolo'); Url = [string](Get-Campo $_ 'url') } })
-    $e = Get-Campo $Stato 'ultimoEsito'
-    $nome = [string](Get-Campo $e 'esito')
-    $m.Esito = $nome
-    $canale = if ($m.Canale) { "origin/$($m.Canale)" } else { 'origin' }
-    switch ($nome) {
-        'aggiornato' { $m.Stato = "aggiornata all'ultima versione$(if ($m.Disponibile) { ' disponibile' })" }
-        'daAggiornare' { $m.Stato = "c'e una versione nuova e l'aggiornamento automatico e spento: premi Aggiorna adesso" }
+function ConvertTo-SuiteModel($State, [bool]$Automatic) {
+    $m = [ordered]@{ Read = $false; Channel = $null; Automatic = $Automatic; Installed = 'non nota'; Available = $null; LastCheck = 'mai'
+        CheckError = $null; Outcome = $null; State = 'nessun controllo ancora fatto dal supervisore'; Alarm = $false; Pr = @() }
+    if ($null -eq $State -or @($State.Keys).Count -eq 0) { return [pscustomobject]$m }
+    $m.Read = $true
+    $m.Channel = [string](Get-Field $State 'channel')
+    $m.Installed = Format-SuiteVersion (Get-Field $State 'installed')
+    $disp = Get-Field $State 'available'
+    $m.Available = if ($disp) { Format-SuiteVersion $disp } else { $null }
+    $c = ConvertTo-DataUtc (Get-Field $State 'lastCheck')
+    $m.LastCheck = if ($c) { $c.ToLocalTime().ToString('dd/MM HH:mm', [cultureinfo]::InvariantCulture) } else { 'mai' }
+    $m.CheckError = [string](Get-Field $State 'checkError')
+    $m.Pr = @(@(Get-Field $State 'incomingPr') | Where-Object { $null -ne $_ } | ForEach-Object { [pscustomobject]@{ Numero = [int](Get-Field $_ 'numero'); Title = [string](Get-Field $_ 'title'); Url = [string](Get-Field $_ 'url') } })
+    $e = Get-Field $State 'lastOutcome'
+    $name = [string](Get-Field $e 'outcome')
+    $m.Outcome = $name
+    $channel = if ($m.Channel) { "origin/$($m.Channel)" } else { 'origin' }
+    switch ($name) {
+        'aggiornato' { $m.State = "aggiornata all'ultima versione$(if ($m.Available) { ' disponibile' })" }
+        'daAggiornare' { $m.State = "c'e una versione nuova e l'aggiornamento automatico e spento: premi Aggiorna adesso" }
         'inAttesaSessioni' {
-            $da = ConvertTo-DataUtc (Get-Campo $e 'da')
-            $m.Stato = "in attesa che finiscano le sessioni degli agenti$(if ($da) { ' (dal ' + $da.ToLocalTime().ToString('dd/MM HH:mm', [cultureinfo]::InvariantCulture) + ')' })"
-            if ([bool](Get-Campo $e 'oltreSoglia')) { $m.Stato += ': l''attesa dura da molto, non forzo'; $m.Allarme = $true }
+            $da = ConvertTo-DataUtc (Get-Field $e 'from')
+            $m.State = "in attesa che finiscano le sessioni degli agenti$(if ($da) { ' (dal ' + $da.ToLocalTime().ToString('dd/MM HH:mm', [cultureinfo]::InvariantCulture) + ')' })"
+            if ([bool](Get-Field $e 'beyondThreshold')) { $m.State += ': l''attesa dura da molto, non forzo'; $m.Alarm = $true }
         }
-        'requisitiMancanti' { $m.Stato = 'non aggiorno, la versione nuova chiede di piu: ' + ((@(Get-Campo $e 'elenco') | ForEach-Object { Format-RequisitoMancante $_ }) -join '; '); $m.Allarme = $true }
-        'modificheLocali' { $m.Stato = 'non aggiorno, la copia ha modifiche locali: ' + (@(Get-Campo $e 'file') -join ', '); $m.Allarme = $true }
-        'copiaAvanti' { $m.Stato = "non aggiorno: la copia e avanti rispetto a $canale"; $m.Allarme = $true }
-        'divergente' { $m.Stato = "non aggiorno: la copia e divergente da $canale"; $m.Allarme = $true }
-        'ramoCanaleDivergente' { $m.Stato = "non aggiorno: il ramo locale $($m.Canale) ha commit che $canale non ha, e passare al canale li perderebbe: sistemali a mano"; $m.Allarme = $true }
+        'requisitiMancanti' { $m.State = 'non aggiorno, la versione nuova chiede di piu: ' + ((@(Get-Field $e 'list') | ForEach-Object { Format-MissingRequirement $_ }) -join '; '); $m.Alarm = $true }
+        'modificheLocali' { $m.State = 'non aggiorno, la copia ha modifiche locali: ' + (@(Get-Field $e 'file') -join ', '); $m.Alarm = $true }
+        'copiaAvanti' { $m.State = "non aggiorno: la copia e avanti rispetto a $channel"; $m.Alarm = $true }
+        'divergente' { $m.State = "non aggiorno: la copia e divergente da $channel"; $m.Alarm = $true }
+        'ramoCanaleDivergente' { $m.State = "non aggiorno: il ramo locale $($m.Channel) ha commit che $channel non ha, e passare al canale li perderebbe: sistemali a mano"; $m.Alarm = $true }
         'fallitoTornatoIndietro' {
-            $m.Stato = "l'ultimo aggiornamento e fallito ed e tornato alla versione di prima (commit scartato $(([string](Get-Campo $e 'commitScartato')).Substring(0, [math]::Min(7, ([string](Get-Campo $e 'commitScartato')).Length)))): $(Get-Campo $e 'errore')"
-            $m.Allarme = $true
+            $m.State = "l'ultimo aggiornamento e fallito ed e tornato alla versione di prima (commit scartato $(([string](Get-Field $e 'discardedCommit')).Substring(0, [math]::Min(7, ([string](Get-Field $e 'discardedCommit')).Length)))): $(Get-Field $e 'error')"
+            $m.Alarm = $true
         }
-        'errore' { $m.Stato = "errore: $(Get-Campo $e 'errore')"; $m.Allarme = $true }
-        default { $m.Stato = if ($nome) { $nome } else { $m.Stato } }
+        'errore' { $m.State = "errore: $(Get-Field $e 'error')"; $m.Alarm = $true }
+        default { $m.State = if ($name) { $name } else { $m.State } }
     }
-    if ($m.ErroreControllo) { $m.Allarme = $true }
+    if ($m.CheckError) { $m.Alarm = $true }
     [pscustomobject]$m
 }
 
-Export-ModuleMember -Function Format-RequisitoMancante, ConvertTo-ModelloSuite
+Export-ModuleMember -Function Format-MissingRequirement, ConvertTo-SuiteModel

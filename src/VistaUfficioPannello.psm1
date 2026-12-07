@@ -10,7 +10,7 @@
 # Il markup e sempre lo stesso, senza dati: il dato lo legge il gioco da ufficio.json.
 Set-StrictMode -Version Latest
 
-$script:StileUfficio = @'
+$script:OfficeStyle = @'
 <style>
 [data-pannello="ufficio"] { position: relative; display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 320px; border: 1px solid var(--bordo, #c8ccd4); border-radius: 8px; overflow: hidden; background: #1b1a26; }
 [data-pannello="ufficio"][hidden] { display: none; }
@@ -38,7 +38,7 @@ body[data-ufficio="sopra"] { padding-top: var(--ufficio-h, min(62vh, 520px)); }
 </style>
 '@
 
-$script:ScriptUfficio = @'
+$script:OfficeScript = @'
 <script>
 (function () {
   var pan = document.querySelector('[data-pannello="ufficio"]');
@@ -148,7 +148,7 @@ $script:ScriptUfficio = @'
 '@
 
 # Il pannello della scheda Ufficio, da mettere in .pannelli dopo gli altri: maniglia (solo agganciata), comandi, iframe del gioco.
-function Get-SchedaUfficio {
+function Get-OfficeTab {
     '<div data-pannello="ufficio" role="tabpanel" aria-label="Ufficio degli agenti">' +
     '<div class="maniglia" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Ingrandisci o rimpicciolisci l&#39;ufficio agganciato" title="Trascina per ingrandire o rimpicciolire (o usa le frecce); doppio clic per tornare come era"></div>' +
     '<div class="testa"><strong>Ufficio</strong>' +
@@ -157,10 +157,10 @@ function Get-SchedaUfficio {
     '<button type="button" data-aggancio-scelta="sotto" aria-pressed="false" title="L&#39;ufficio resta in basso, sotto le schede">Sotto</button></span>' +
     '<button type="button" class="nascondi" title="Nasconde l&#39;ufficio agganciato (il pulsante Ufficio lo rimostra)">Nascondi</button>' +
     '<a href="ufficio.html" target="_blank" rel="noopener">Apri a parte</a></div>' +
-    '<iframe title="Ufficio degli agenti" data-src="ufficio.html?compatto=1"></iframe></div>' + "`n" + $script:StileUfficio
+    '<iframe title="Ufficio degli agenti" data-src="ufficio.html?compatto=1"></iframe></div>' + "`n" + $script:OfficeStyle
 }
 
 # Lo script della scheda Ufficio, da mettere dopo lo script delle schede (usa window.vistaRidisponi).
-function Get-ScriptUfficio { $script:ScriptUfficio }
+function Get-OfficeScript { $script:OfficeScript }
 
-Export-ModuleMember -Function Get-SchedaUfficio, Get-ScriptUfficio
+Export-ModuleMember -Function Get-OfficeTab, Get-OfficeScript
