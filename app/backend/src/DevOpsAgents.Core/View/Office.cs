@@ -123,7 +123,7 @@ public static class Office
         var order = Flow.Where(roles.Contains).Concat(roles.Where(r => !Flow.Contains(r))).ToList();
         var (running, queue, todo) = Rows(round, state, now);
         var (seats, handovers) = Seats(order, running, queue, state, now);
-        JsonObject Session(OfficeRow s) => new() { ["id"] = s.Id, ["titolo"] = s.Title, ["urlCard"] = s.Url, ["task"] = s.Task, ["titoloTask"] = null, ["minuti"] = s.Minutes, ["tokenTesto"] = null, ["tokenUsati"] = 0 };
+        JsonObject Session(OfficeRow s) => new() { ["id"] = s.Id, ["title"] = s.Title, ["urlCard"] = s.Url, ["task"] = s.Task, ["taskTitle"] = null, ["minutes"] = s.Minutes, ["tokenText"] = null, ["usedTokens"] = 0 };
         var others = new JsonArray();
         var characters = new JsonArray();
         foreach (var r in order)
@@ -133,14 +133,14 @@ public static class Office
             if (mine.Count > 0)
             {
                 session = Session(mine[0]);
-                session["altre"] = mine.Count - 1;
-                foreach (var s in mine.Skip(1)) { var o = Session(s); o["ruolo"] = r; others.Add(o); }
+                session["others"] = mine.Count - 1;
+                foreach (var s in mine.Skip(1)) { var o = Session(s); o["role"] = r; others.Add(o); }
             }
             var waiting = queue.Where(q => q.Role == r).ToList();
             characters.Add(new JsonObject
             {
-                ["ruolo"] = r, ["sessione"] = session, ["codaTotale"] = waiting.Count,
-                ["coda"] = new JsonArray(waiting.Select(q => (JsonNode)new JsonObject { ["id"] = q.Id, ["titolo"] = q.Title, ["urlCard"] = q.Url }).ToArray()),
+                ["role"] = r, ["session"] = session, ["totalQueue"] = waiting.Count,
+                ["coda"] = new JsonArray(waiting.Select(q => (JsonNode)new JsonObject { ["id"] = q.Id, ["title"] = q.Title, ["urlCard"] = q.Url }).ToArray()),
             });
         }
         var withSession = running.Select(s => s.Role).ToHashSet();
@@ -150,25 +150,25 @@ public static class Office
         {
             var last = state.GetValueOrDefault(t.Id)?.LastRole;
             if (string.IsNullOrEmpty(last) || !order.Contains(last) || withSession.Contains(last) || !inLine.Add(last)) continue;
-            line.Add(new JsonObject { ["ruolo"] = last, ["id"] = t.Id });
+            line.Add(new JsonObject { ["role"] = last, ["id"] = t.Id });
         }
         var all = running.Concat(queue).ToList();
         var board = boardError is not null ? null : new JsonArray(Columns.Select(c => (JsonNode)new JsonObject
         {
-            ["chiave"] = c.Key, ["titolo"] = c.Title, ["sigla"] = c.Short, ["conteggio"] = (round?.Cards ?? []).Count(x => x.StateKey == c.Key),
+            ["key"] = c.Key, ["title"] = c.Title, ["abbreviation"] = c.Short, ["count"] = (round?.Cards ?? []).Count(x => x.StateKey == c.Key),
         }).ToArray());
         return new JsonObject
         {
-            ["generata"] = now.UtcDateTime.ToString("o"), ["secondi"] = seconds, ["esempio"] = false, ["erroreAdo"] = boardError ?? "",
-            ["personaggi"] = characters, ["altreSessioni"] = others,
-            ["consegne"] = new JsonArray(handovers.Select(h => (JsonNode)new JsonObject
+            ["generated"] = now.UtcDateTime.ToString("o"), ["seconds"] = seconds, ["example"] = false, ["adoError"] = boardError ?? "",
+            ["characters"] = characters, ["otherSessions"] = others,
+            ["deliveries"] = new JsonArray(handovers.Select(h => (JsonNode)new JsonObject
             {
-                ["id"] = h.Id, ["titolo"] = h.Title, ["urlCard"] = all.FirstOrDefault(x => x.Id == h.Id)?.Url, ["da"] = h.From, ["a"] = h.To, ["verso"] = Direction(h.From, h.To),
+                ["id"] = h.Id, ["title"] = h.Title, ["urlCard"] = all.FirstOrDefault(x => x.Id == h.Id)?.Url, ["from"] = h.From, ["to"] = h.To, ["direction"] = Direction(h.From, h.To),
             }).ToArray()),
-            ["daFareTu"] = new JsonArray(todo.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["titolo"] = t.Title, ["urlCard"] = t.Url, ["verbo"] = t.Verb, ["testo"] = t.Text, ["ferma"] = t.Stops }).ToArray()),
-            ["fila"] = line, ["board"] = board, ["quota"] = Quota(quota, quotaBlock, weeklyThreshold),
-            ["calendario"] = Calendar(DateOnly.FromDateTime(now.ToLocalTime().Date)),
-            ["smistatore"] = new JsonObject { ["inGiro"] = inRound, ["ultimoGiro"] = round?.Finished.UtcDateTime.ToString("o"), ["prossimoGiro"] = next?.UtcDateTime.ToString("o") },
+            ["forYouToDo"] = new JsonArray(todo.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["title"] = t.Title, ["urlCard"] = t.Url, ["verb"] = t.Verb, ["text"] = t.Text, ["stops"] = t.Stops }).ToArray()),
+            ["lineup"] = line, ["board"] = board, ["quota"] = Quota(quota, quotaBlock, weeklyThreshold),
+            ["calendar"] = Calendar(DateOnly.FromDateTime(now.ToLocalTime().Date)),
+            ["dispatcher"] = new JsonObject { ["inCycle"] = inRound, ["lastCycle"] = round?.Finished.UtcDateTime.ToString("o"), ["nextCycle"] = next?.UtcDateTime.ToString("o") },
         };
     }
 
@@ -190,7 +190,7 @@ public static class Office
         var easter = Easter(day.Year);
         string? feast = day.Month == 12 || (day.Month == 1 && day.Day <= 15) ? "natale"
             : day >= easter.AddDays(-7) && day <= easter.AddDays(1) ? "pasqua" : null;
-        return new JsonObject { ["stagione"] = season, ["festa"] = feast };
+        return new JsonObject { ["season"] = season, ["holiday"] = feast };
     }
 
     /// <summary>La quota come la mostra la pagina (Get-QuotaUfficio): libera, riserva, limite (della finestra di 5 ore o settimanale), o sconosciuta.</summary>
@@ -204,11 +204,11 @@ public static class Office
             var five = d.Contains("5 ore", StringComparison.Ordinal);
             return new JsonObject
             {
-                ["stato"] = state, ["uso"] = use, ["soglia"] = threshold, ["fino"] = q?.PauseUntil?.UtcDateTime.ToString("o"), ["alzata"] = false, ["ignorata"] = false,
-                ["finestra"] = state == "limite" ? (five ? "cinqueOre" : "settimana") : null, ["usoFinestra"] = five ? q?.FiveHourUtilization : state == "limite" ? use : null,
+                ["state"] = state, ["usage"] = use, ["threshold"] = threshold, ["fino"] = q?.PauseUntil?.UtcDateTime.ToString("o"), ["raised"] = false, ["ignored"] = false,
+                ["window"] = state == "limite" ? (five ? "cinqueOre" : "settimana") : null, ["windowUsage"] = five ? q?.FiveHourUtilization : state == "limite" ? use : null,
             };
         }
-        return new JsonObject { ["stato"] = use is null ? "sconosciuta" : "libera", ["uso"] = use, ["soglia"] = threshold, ["fino"] = null, ["alzata"] = false, ["ignorata"] = false, ["finestra"] = null, ["usoFinestra"] = null };
+        return new JsonObject { ["state"] = use is null ? "sconosciuta" : "libera", ["usage"] = use, ["threshold"] = threshold, ["fino"] = null, ["raised"] = false, ["ignored"] = false, ["window"] = null, ["windowUsage"] = null };
     }
 
     /// <summary>La pagina: il modello del gioco con il codice e il dato dentro (New-PaginaUfficio); nel dato mai un "&lt;".</summary>

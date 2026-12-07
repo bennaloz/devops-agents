@@ -24,8 +24,8 @@
       U.etichetta(c, '#' + a.portando.id, x, alto - 15, '#ffffff', col);
       alto -= 17;
     }
-    if (a.modo === 'fila' && G.modello && G.modello.fila && G.modello.fila[a.slot]) {
-      U.etichetta(c, '#' + G.modello.fila[a.slot].id, x, alto - 7, '#ffffff', '#8a6a46');
+    if (a.modo === 'fila' && G.modello && G.modello.lineup && G.modello.lineup[a.slot]) {
+      U.etichetta(c, '#' + G.modello.lineup[a.slot].id, x, alto - 7, '#ffffff', '#8a6a46');
       alto -= 9;
     }
     var ic = a.bolla ? a.bolla.icona : null, colIc = a.bolla ? a.bolla.colore : '#1d1b2b';
@@ -95,10 +95,10 @@
     (G.colleghi || []).forEach(function (k) { if (!k.nascosto) b.push({ tipo: 'collega', rif: k.chiave, ruolo: k.ruolo, x: k.x - 8, y: k.y - 22, w: 16, h: 24 }); });
     b.push({ tipo: 'openspace', x: 0, y: M.portaOpenSpace.y - 4, w: 22, h: M.portaOpenSpace.h + 8 });
     if (G.modello) {
-      G.modello.personaggi.slice(0, M.MAX_SCRIVANIE).forEach(function (p, i) {
+      G.modello.characters.slice(0, M.MAX_SCRIVANIE).forEach(function (p, i) {
         var d = M.scrivania(i);
-        if (p.codaTotale > 0) b.push({ tipo: 'coda', rif: p.ruolo, x: d.pila.x - 3, y: d.pila.y - 20, w: 12, h: 24 });
-        b.push({ tipo: 'persona', rif: p.ruolo, x: d.monitor.x, y: d.monitor.y, w: d.monitor.w, h: d.monitor.h });
+        if (p.totalQueue > 0) b.push({ tipo: 'coda', rif: p.role, x: d.pila.x - 3, y: d.pila.y - 20, w: 12, h: 24 });
+        b.push({ tipo: 'persona', rif: p.role, x: d.monitor.x, y: d.monitor.y, w: d.monitor.w, h: d.monitor.h });
       });
     }
     b.push({ tipo: 'porta', x: M.stanza.x - 8, y: 0, w: M.stanza.w + 8, h: 128 });
@@ -118,22 +118,22 @@
   // Lo smistatore e in pausa (riserva settimanale oltre soglia, o limite di token): lo dice tutta la scena, non un'etichetta.
   U.disegnaPausa = function (c, G) {
     var q = G.modello && G.modello.quota;
-    if (!q || (q.stato !== 'riserva' && q.stato !== 'limite')) return;
+    if (!q || (q.state !== 'riserva' && q.state !== 'limite')) return;
     c.fillStyle = 'rgba(14,20,58,0.42)'; c.fillRect(0, 0, M.W, M.H);
     var p = (Math.sin(G.t * 3) + 1) / 2, col = 'rgba(255,' + Math.round(120 + 80 * p) + ',60,1)';
     for (var i = 0; i < 3; i++) { c.strokeStyle = i === 0 ? col : 'rgba(255,170,60,0.35)'; c.strokeRect(1 + i, 1 + i, M.W - 2 - i * 2, M.H - 2 - i * 2); }
     // La pausa per il limite NON e la riserva settimanale: e il limite di una finestra (5 ore o settimana) arrivato al 100%. Si dice
     // quale, quanto e usata e quando riparte; la soglia settimanale qui non c'entra e non si disegna.
-    if (q.stato === 'limite') {
-      var y1 = 84, conUso = q.usoFinestra !== null && q.usoFinestra !== undefined;
+    if (q.state === 'limite') {
+      var y1 = 84, conUso = q.windowUsage !== null && q.windowUsage !== undefined;
       pannello(c, 56, y1, 208, conUso ? 74 : 56);
       centro(c, 'PAUSA', y1 + 5, '#ffb347', 4);
-      centro(c, q.finestra === 'cinqueOre' ? 'LIMITE DELLE 5 ORE' : (q.finestra === 'settimana' ? 'LIMITE SETTIMANALE' : 'LIMITE DI TOKEN'), y1 + 29, '#ffffff', 2);
+      centro(c, q.window === 'cinqueOre' ? 'LIMITE DELLE 5 ORE' : (q.window === 'settimana' ? 'LIMITE SETTIMANALE' : 'LIMITE DI TOKEN'), y1 + 29, '#ffffff', 2);
       var ry = y1 + 44;
       if (conUso) {
-        var bx1 = 76, bw1 = 168, u1 = Math.max(0, Math.min(1, q.usoFinestra));
+        var bx1 = 76, bw1 = 168, u1 = Math.max(0, Math.min(1, q.windowUsage));
         R(c, bx1 - 1, ry - 1, bw1 + 2, 10, '#ffffff'); R(c, bx1, ry, bw1, 8, '#3a3f55'); R(c, bx1, ry, Math.round(bw1 * u1), 8, u1 >= 1 ? '#ff5c5c' : '#ffb347');
-        centro(c, 'USATO ' + Math.round(q.usoFinestra * 100) + '%', ry + 12, '#ffffff', 1);
+        centro(c, 'USATO ' + Math.round(q.windowUsage * 100) + '%', ry + 12, '#ffffff', 1);
         ry += 20;
       }
       var fino = new Date(q.fino);
@@ -144,17 +144,17 @@
       }
       return;
     }
-    var haBarra = q.uso !== null && q.uso !== undefined;
+    var haBarra = q.usage !== null && q.usage !== undefined;
     var h = haBarra ? 62 : 44, y0 = 84;
     pannello(c, 56, y0, 208, h);
     centro(c, 'PAUSA', y0 + 5, '#ffb347', 4);
     centro(c, 'RISERVA SETTIMANALE', y0 + 29, '#ffffff', 2);
     if (haBarra) {
-      var bx = 76, bw = 168, by = y0 + 44, uso = Math.max(0, Math.min(1, q.uso));
+      var bx = 76, bw = 168, by = y0 + 44, uso = Math.max(0, Math.min(1, q.usage));
       R(c, bx - 1, by - 1, bw + 2, 10, '#ffffff'); R(c, bx, by, bw, 8, '#3a3f55');
-      R(c, bx, by, Math.round(bw * uso), 8, uso >= (q.soglia || 2) ? '#ff5c5c' : '#4cc38a');
-      if (q.soglia) { R(c, bx + Math.round(bw * Math.min(1, q.soglia)), by - 3, 2, 14, '#ffd166'); }
-      var tt = Math.round(q.uso * 100) + '%' + (q.soglia ? ' / SOGLIA ' + Math.round(q.soglia * 100) + '%' : '');
+      R(c, bx, by, Math.round(bw * uso), 8, uso >= (q.threshold || 2) ? '#ff5c5c' : '#4cc38a');
+      if (q.threshold) { R(c, bx + Math.round(bw * Math.min(1, q.threshold)), by - 3, 2, 14, '#ffd166'); }
+      var tt = Math.round(q.usage * 100) + '%' + (q.threshold ? ' / SOGLIA ' + Math.round(q.threshold * 100) + '%' : '');
       centro(c, tt, by + 12, '#ffffff', 1);
     }
   };

@@ -33,7 +33,7 @@
   // ---- il dato: chi lavora nell'open space ------------------------------------------------------------------------------------------
   OS.aggiorna = function (G, sessioni, primo) {
     G.osPersone = G.osPersone || [];
-    var voluti = {}; (sessioni || []).forEach(function (s) { voluti[s.ruolo + '#' + s.id] = s; });
+    var voluti = {}; (sessioni || []).forEach(function (s) { voluti[s.role + '#' + s.id] = s; });
     G.osPersone.forEach(function (e) {
       if (voluti[e.chiave]) { e.sessione = voluti[e.chiave]; return; }
       if (e.stato === 'esce') return;
@@ -43,7 +43,7 @@
     G.osPersone.forEach(function (e) { if (e.stato !== 'esce') { occupati[e.posto] = true; presenti[e.chiave] = true; } });
     var entrano = 0;
     (sessioni || []).forEach(function (s) {
-      var chiave = s.ruolo + '#' + s.id;
+      var chiave = s.role + '#' + s.id;
       if (presenti[chiave]) return;
       var sv = G.salvato && G.salvato.osPersone ? G.salvato.osPersone.filter(function (x) { return x.chiave === chiave; })[0] : null;
       var posto = sv && !occupati[sv.posto] ? sv.posto : -1;
@@ -51,7 +51,7 @@
       if (posto < 0) return;   // oltre i posti dell'open space: si contano, non si disegnano
       occupati[posto] = true;
       var p = OS.posto(posto), subito = G.ridotto || primo || !!sv;
-      var e = { chiave: chiave, ruolo: s.ruolo, sessione: s, stile: U.stile(s.ruolo), posto: posto, t: G.rnd() * 10, tPasso: 0, passo: 0, dir: 'u' };
+      var e = { chiave: chiave, ruolo: s.role, sessione: s, stile: U.stile(s.role), posto: posto, t: G.rnd() * 10, tPasso: 0, passo: 0, dir: 'u' };
       if (subito) { e.x = p.x; e.y = p.y; e.stato = 'siede'; e.seduto = true; e.cammino = []; e.attesa = 0; }
       else { e.x = OS.ingresso.x; e.y = OS.ingresso.y; e.stato = 'entra'; e.seduto = false; e.cammino = percorso(null, posto); e.attesa = 1.2 + 1.8 * entrano++; }
       G.osPersone.push(e);
@@ -124,7 +124,7 @@
     var data = G.ora, ora = data.getHours() + data.getMinutes() / 60, t = G.t;
     if (!sfondo) sfondo = creaSfondo();
     c.clearRect(0, 0, M.W, M.H);
-    FINESTRE.forEach(function (f) { U.cielo(c, ora, t + f.x, f, G.modello ? G.modello.calendario : null); });
+    FINESTRE.forEach(function (f) { U.cielo(c, ora, t + f.x, f, G.modello ? G.modello.calendar : null); });
     c.drawImage(sfondo, 0, 0);
     U.testo(c, 'OPEN SPACE', 160 - Math.round(U.larghezzaTesto('OPEN SPACE') / 2), 41, '#5a6478');
     pianta(c, 296, 182, t); pianta(c, 296, 56, t); pianta(c, 14, 182, t);

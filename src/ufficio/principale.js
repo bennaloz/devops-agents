@@ -10,7 +10,7 @@
   var elenco = document.getElementById('elenco'), consegne = document.getElementById('consegne'), avvisi = document.getElementById('avvisi'), sotto = document.getElementById('sotto');
   var sfondo = U.creaSfondo();
   var dati = JSON.parse(document.getElementById('dati').textContent);
-  var esempio = !!dati.esempio, scenari = dati.scenari || null;
+  var esempio = !!dati.example, scenari = dati.scenarios || null;
   // la versione compatta sta dentro il pannello della vista (iframe ufficio.html?compatto=1): e la stessa pagina, senza il contorno
   var compatto = /[?&]compatto=1(&|$)/.test(location.search);
   if (compatto) document.body.classList.add('compatto');
@@ -51,7 +51,7 @@
   setInterval(function () { if (!document.hidden) salvaStato(); }, 2000);
 
   // ---- i dati ---------------------------------------------------------------------------------------------------------------------
-  function valido(m) { return m && typeof m.generata === 'string' && Array.isArray(m.personaggi) && Array.isArray(m.consegne) && m.smistatore && m.quota; }
+  function valido(m) { return m && typeof m.generated === 'string' && Array.isArray(m.characters) && Array.isArray(m.deliveries) && m.dispatcher && m.quota; }
   // ?stagione=inverno|primavera|estate|autunno, ?festa=natale|pasqua|nessuna e ?meteo=sereno|nuvoloso|pioggia|temporale|neve|nebbia:
   // per vedere subito il paesaggio, le decorazioni e il tempo di un'altra stagione o festa, senza aspettare il calendario. Valgono solo per il disegno: il dato vero resta quello del modello.
   var forzaStagione = (location.search.match(/[?&]stagione=(inverno|primavera|estate|autunno)(&|$)/) || [])[1] || null;
@@ -59,13 +59,13 @@
   var forzaMeteo = (location.search.match(/[?&]meteo=(sereno|nuvoloso|pioggia|temporale|neve|nebbia)(&|$)/) || [])[1] || null;
   function conCalendarioForzato(m) {
     if (!forzaStagione && !forzaFesta && !forzaMeteo) return m;
-    var cal = m.calendario || {};
-    return Object.assign({}, m, { calendario: { stagione: forzaStagione || cal.stagione, festa: forzaFesta ? (forzaFesta === 'nessuna' ? null : forzaFesta) : cal.festa, meteo: forzaMeteo } });
+    var cal = m.calendar || {};
+    return Object.assign({}, m, { calendar: { season: forzaStagione || cal.season, holiday: forzaFesta ? (forzaFesta === 'nessuna' ? null : forzaFesta) : cal.holiday, meteo: forzaMeteo } });
   }
   function applica(m) {
-    if (esempio) m = Object.assign({}, m, { generata: new Date().toISOString(), esempio: true });
+    if (esempio) m = Object.assign({}, m, { generated: new Date().toISOString(), example: true });
     m = conCalendarioForzato(m);
-    ultimoBuono = new Date(m.generata);
+    ultimoBuono = new Date(m.generated);
     // nell'esempio una scena puo simulare i dati fermi: l'ora dell'ultimo dato buono e' di qualche minuto fa
     if (esempio) { fermo = fermoSimulato > 0; if (fermo) ultimoBuono = new Date(Date.now() - fermoSimulato * 60000); }
     G.applica(m); salvaFatte();
@@ -84,8 +84,8 @@
     var voci = [];
     if (fermo) voci.push({ tipo: 'allarme', testo: 'I dati sono fermi dalle ' + ultimoBuono.toLocaleTimeString('it-IT') + ': ' + (erroriRete > 0 ? 'il server non risponde' : 'la vista non scrive piu\' nuovi dati') + '. Quello che si vede puo\' non essere vero: l\'ufficio e\' fermo.' });
     if (esempio) voci.push({ tipo: 'pausa', testo: 'PAGINA D\'ESEMPIO: i dati sono inventati e non rispecchiano gli agenti veri. I dati veri stanno nella vista (pulsante Ufficio) o in ufficio.html servita dalla vista.' });
-    if (m.erroreAdo) voci.push({ tipo: 'allarme', testo: 'Azure DevOps non risponde (' + m.erroreAdo + '): le card in coda, le voci per Titolare e la board non si conoscono. Si vedono solo le sessioni in corso.' });
-    if (m.quota.stato === 'riserva' || m.quota.stato === 'limite') voci.push({ tipo: 'pausa', testo: U.testoQuota(m.quota) });
+    if (m.adoError) voci.push({ tipo: 'allarme', testo: 'Azure DevOps non risponde (' + m.adoError + '): le card in coda, le voci per Titolare e la board non si conoscono. Si vedono solo le sessioni in corso.' });
+    if (m.quota.state === 'riserva' || m.quota.state === 'limite') voci.push({ tipo: 'pausa', testo: U.testoQuota(m.quota) });
     if (!ridotto && mq.matches) voci.push({ tipo: 'nota', testo: "Il sistema chiede meno movimento (su Windows: animazioni spente), ma qui l'ufficio si muove perche' e' un gioco.", azione: { testo: 'Ferma il movimento', f: fermaMovimento } });
     var tasto = document.getElementById('tasto-movimento');
     tasto.textContent = ridotto ? "Fai muovere l'ufficio" : 'Ferma il movimento';
@@ -94,7 +94,7 @@
     U.riempiElenco(elenco, G, apri);
     U.riempiConsegne(consegne, G);
     sotto.textContent = esempio ? 'Pagina d\'esempio: i dati sono inventati, servono a vedere tutti i comportamenti.' :
-      'Dati delle ' + ultimoBuono.toLocaleTimeString('it-IT') + ', riletti ogni ' + (m.secondi || 10) + ' secondi.';
+      'Dati delle ' + ultimoBuono.toLocaleTimeString('it-IT') + ', riletti ogni ' + (m.seconds || 10) + ' secondi.';
     scena.classList.toggle('fermo', fermo);
     if (schedaAperta) apri(schedaAperta, true);
     ridimensiona();   // un avviso in piu o in meno cambia lo spazio per l'ufficio
@@ -102,7 +102,7 @@
   }
   function controllaFermo() {
     if (esempio || !ultimoBuono) return;
-    var m = G.modello, soglia = Math.max(30, 4 * ((m && m.secondi) || 10)) * 1000;
+    var m = G.modello, soglia = Math.max(30, 4 * ((m && m.seconds) || 10)) * 1000;
     var f = (Date.now() - ultimoBuono.getTime() > soglia) || erroriRete >= 3;
     if (f !== fermo) { fermo = f; aggiornaTesti(); disegna(); if (!f) avviaCiclo(); }
   }
@@ -257,8 +257,8 @@
   function preparaEsempio() {
     var box = document.getElementById('comandi-esempio'); box.hidden = false;
     var sel = document.getElementById('scelta-scena');
-    scenari.forEach(function (s, i) { var o = document.createElement('option'); o.value = String(i); o.textContent = s.nome; sel.appendChild(o); });
-    function mostra() { var sc = scenari[+sel.value]; G.fatte = {}; G.inAttesa = []; G.drops = []; fermoSimulato = sc.fermoDaMinuti || 0; applica(sc.modello); }
+    scenari.forEach(function (s, i) { var o = document.createElement('option'); o.value = String(i); o.textContent = s.name; sel.appendChild(o); });
+    function mostra() { var sc = scenari[+sel.value]; G.fatte = {}; G.inAttesa = []; G.drops = []; fermoSimulato = sc.stoppedForMinutes || 0; applica(sc.model); }
     sel.addEventListener('change', mostra);
     var ore = document.getElementById('scelta-ora');
     ore.addEventListener('change', function () { orarioForzato = ore.value === '' ? null : parseFloat(ore.value); if (!rafId) disegna(); });
@@ -268,14 +268,14 @@
 
   // ---- si parte -------------------------------------------------------------------------------------------------------------------
   ridimensiona(); ripristinaVista();
-  if (esempio && scenari) { preparaEsempio(); fermoSimulato = scenari[0].fermoDaMinuti || 0; applica(scenari[0].modello); }
+  if (esempio && scenari) { preparaEsempio(); fermoSimulato = scenari[0].stoppedForMinutes || 0; applica(scenari[0].model); }
   else if (valido(dati)) applica(dati);
   else sotto.textContent = 'Dati non validi.';
   controllaFermo();
   aggiornaTesti();
   avviaCiclo();
   if (!esempio) {
-    var passoLettura = ((G.modello && G.modello.secondi) || 10) * 1000;
+    var passoLettura = ((G.modello && G.modello.seconds) || 10) * 1000;
     setInterval(leggi, passoLettura);
     setInterval(controllaFermo, 1000);
     // aperta da disco (file://) non puo' rileggere ufficio.json: si ricarica, e il dato incorporato e' quello che la vista ha scritto per ultimo

@@ -51,14 +51,14 @@ public class OfficeTests
         ], []);
         var state = new Dictionary<int, CardLocalState> { [30] = new() { LastRole = "reviewer" } };
         var m = Office.Model(Roles, round, state, Now, new QuotaInfo(null, 0.4, null), null, 0.7, false, Now.AddMinutes(2));
-        var dev = m["personaggi"]!.AsArray().Single(p => p!["ruolo"]!.GetValue<string>() == "dev")!;
-        Assert.Equal((10, 1), (dev["sessione"]!["id"]!.GetValue<int>(), dev["codaTotale"]!.GetValue<int>()));
-        Assert.Equal("reviewer", m["fila"]![0]!["ruolo"]!.GetValue<string>());
-        Assert.Equal([true, false], m["daFareTu"]!.AsArray().Select(x => x!["ferma"]!.GetValue<bool>()));
-        Assert.Equal(1, m["board"]!.AsArray().Single(c => c!["chiave"]!.GetValue<string>() == "readyToRelease")!["conteggio"]!.GetValue<int>());
-        Assert.Equal("libera", m["quota"]!["stato"]!.GetValue<string>());
-        Assert.Equal("riserva", Office.Quota(new QuotaInfo(null, 0.8, null), new BlockReason("quota", Detail: "riserva settimanale"), 0.7)["stato"]!.GetValue<string>());
-        Assert.Equal("cinqueOre", Office.Quota(null, new BlockReason("quota", Detail: "finestra di 5 ore oltre la soglia"), 0.7)["finestra"]!.GetValue<string>());
+        var dev = m["characters"]!.AsArray().Single(p => p!["role"]!.GetValue<string>() == "dev")!;
+        Assert.Equal((10, 1), (dev["session"]!["id"]!.GetValue<int>(), dev["totalQueue"]!.GetValue<int>()));
+        Assert.Equal("reviewer", m["lineup"]![0]!["role"]!.GetValue<string>());
+        Assert.Equal([true, false], m["forYouToDo"]!.AsArray().Select(x => x!["stops"]!.GetValue<bool>()));
+        Assert.Equal(1, m["board"]!.AsArray().Single(c => c!["key"]!.GetValue<string>() == "readyToRelease")!["count"]!.GetValue<int>());
+        Assert.Equal("libera", m["quota"]!["state"]!.GetValue<string>());
+        Assert.Equal("riserva", Office.Quota(new QuotaInfo(null, 0.8, null), new BlockReason("quota", Detail: "riserva settimanale"), 0.7)["state"]!.GetValue<string>());
+        Assert.Equal("cinqueOre", Office.Quota(null, new BlockReason("quota", Detail: "finestra di 5 ore oltre la soglia"), 0.7)["window"]!.GetValue<string>());
         Assert.DoesNotContain("<", Office.Json(new System.Text.Json.Nodes.JsonObject { ["t"] = "</script>" }));
     }
 }

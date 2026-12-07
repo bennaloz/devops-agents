@@ -161,7 +161,7 @@ public class ForgejoAndCalendarTests
     public void Stagione_meteorologica_e_feste(string day, string season, string? feast)
     {
         var c = Office.Calendar(DateOnly.Parse(day));
-        Assert.Equal(season, c["stagione"]!.GetValue<string>());
-        Assert.Equal(feast, c["festa"]?.GetValue<string>());
+        Assert.Equal(season, c["season"]!.GetValue<string>());
+        Assert.Equal(feast, c["holiday"]?.GetValue<string>());
     }
 }

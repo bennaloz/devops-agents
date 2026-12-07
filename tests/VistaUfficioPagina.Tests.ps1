@@ -165,7 +165,7 @@ Describe 'L ufficio: una persona per sessione' {
         $script:Js | Should -Match 'POSTI_TAVOLO'
         $script:Js | Should -Match 'portaOpenSpace'
         $script:Js | Should -Match "hit\.tipo === 'collega'"
-        $script:Js | Should -Match 'altreSessioni'
+        $script:Js | Should -Match 'otherSessions'
     }
 
     It 'l open space e una stanza disegnata: la porta ci porta dentro, la sua porta riporta all ufficio, e la stanza si ricorda' {
@@ -223,7 +223,7 @@ Describe 'La pagina dell ufficio dice chi e chi e perche' {
     BeforeAll { $script:Page = New-OfficePage (Get-OfficeExample) }
 
     It 'chi fa la fila alla porta mostra l id della card sopra la testa e, nella scheda e nell elenco, la card con il link e cosa serve' {
-        $script:Js | Should -Match "G\.modello\.fila\[a\.slot\]"
+        $script:Js | Should -Match "G\.modello\.lineup\[a\.slot\]"
         $script:Js | Should -Match 'Cosa serve'
         $script:Js | Should -Match 'rigaPersonaggio'
         $script:Js | Should -Match 'aspetta Titolare sulla card '
@@ -274,7 +274,7 @@ Describe 'L ufficio: zoom e trascinamento' {
 
 Describe 'L ufficio: la pausa per il limite non e la riserva' {
     It 'con il limite dice quale finestra (5 ore o settimana), quanto e usata e quando riparte; la soglia settimanale non si disegna' {
-        $script:Js | Should -Match "q\.stato === 'limite'"
+        $script:Js | Should -Match "q\.state === 'limite'"
         $script:Js | Should -Match 'LIMITE DELLE 5 ORE'
         $script:Js | Should -Match 'RIPARTE '
         $script:Js | Should -Match 'Non e la riserva settimanale'

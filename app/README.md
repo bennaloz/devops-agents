@@ -22,7 +22,9 @@ Dal 4/12 il codice e le chiavi dei file di config (`config/*.json`) e dei dati s
 da `LegacyKeys` (`Core/Configuration/LegacyKeys.cs`), che usa la stessa mappa della versione PowerShell, `src/legacy-keys.json`, e legge le
 chiavi senza distinguere le maiuscole come `Get-Field`. Si scrive solo con i nomi nuovi, quindi un file migra al primo salvataggio. Le
 credenziali di collaudo (`~/.claude/collaudo/<repo>.json`) non passano dalla mappa: le loro chiavi sono quelle di chi le scrive. Restano in
-italiano i nomi dei file, i ruoli, i comandi di `card.ps1`, i motivi dei lanci e il modello che legge il JavaScript dell'ufficio.
+italiano i nomi dei file, i ruoli, i comandi di `card.ps1` e i motivi dei lanci. Il modello dell'ufficio (`ufficio.json`) ha le chiavi
+inglesi come quello della versione PowerShell, e il JavaScript di `src/ufficio` le legge (i valori, come `riserva` o `natale`, restano
+quelli di prima).
 
 ## Come e fatto
 

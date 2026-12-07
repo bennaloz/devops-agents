@@ -204,19 +204,19 @@
   function avviaConsegna(G, a, dest, c) {
     var eraSeduto = a.seduto;
     interrompi(G, a); a.modo = 'consegna'; a.attivita = 'consegna'; a.consegnaCorrente = c;
-    var portare = { id: c.id, verso: c.verso, da: c.da, a: c.a };
+    var portare = { id: c.id, verso: c.direction, da: c.from, a: c.to };
     a.piano = [];
     if (eraSeduto) a.piano.push({ k: 'fai', posa: 'in piedi', dir: 'u', dur: 0.6 });   // prima si alza dalla sedia
     a.piano.push({ k: 'vai', spot: spotVisita(a.indice) });
-    a.piano.push({ k: 'fai', posa: 'in piedi', dir: 'u', dur: 0.7, inizio: function (e) { e.portando = portare; fumetto(G, e, c.verso === 'indietro' ? 'esclama' : 'freccia', c.verso === 'indietro' ? '#d1495b' : '#2a9d4e', 2.5); } });
+    a.piano.push({ k: 'fai', posa: 'in piedi', dir: 'u', dur: 0.7, inizio: function (e) { e.portando = portare; fumetto(G, e, c.direction === 'indietro' ? 'esclama' : 'freccia', c.direction === 'indietro' ? '#d1495b' : '#2a9d4e', 2.5); } });
     a.piano.push({ k: 'vai', spot: spotVisita(dest.indice) });
     a.piano.push({
       k: 'fai', posa: 'in piedi', dir: 'u', dur: 1.3,
       fine: function (e) {
         e.portando = null;
         G.drops = G.drops.filter(function (d) { return d.scrivania !== dest.indice; });
-        G.drops.push({ scrivania: dest.indice, id: c.id, verso: c.verso, fino: G.t + 25 });
-        fumetto(G, dest, c.verso === 'indietro' ? 'domanda' : 'sorriso', '#1d1b2b', 3);
+        G.drops.push({ scrivania: dest.indice, id: c.id, verso: c.direction, fino: G.t + 25 });
+        fumetto(G, dest, c.direction === 'indietro' ? 'domanda' : 'sorriso', '#1d1b2b', 3);
       }
     });
     a.piano.push({ k: 'vai', spot: spotScrivania(a) });
@@ -238,7 +238,7 @@
     var G = this;
     G.modello = modello;
     if (G.salvato && !G.agenti.length) ripristinaGenerale(G);
-    var ruoli = modello.personaggi.slice(0, M.MAX_SCRIVANIE).map(function (p) { return p.ruolo; });
+    var ruoli = modello.characters.slice(0, M.MAX_SCRIVANIE).map(function (p) { return p.role; });
     // personaggi nuovi: compaiono dove stanno gia (un ruolo con una sessione e gia seduto), senza camminare da fuori
     ruoli.forEach(function (r, i) {
       var a = G.agenti.filter(function (x) { return x.ruolo === r; })[0];
@@ -247,20 +247,20 @@
     });
     G.agenti = G.agenti.filter(function (a) { return ruoli.indexOf(a.ruolo) >= 0; });
     G.agenti.forEach(function (a) {
-      var p = modello.personaggi.filter(function (x) { return x.ruolo === a.ruolo; })[0];
-      var fila = (modello.fila || []).map(function (f) { return f.ruolo; }).indexOf(a.ruolo);
-      a.vuole = { lavora: !!(p && p.sessione), fila: fila };
-      a.sessione = p ? p.sessione : null;
+      var p = modello.characters.filter(function (x) { return x.role === a.ruolo; })[0];
+      var fila = (modello.lineup || []).map(function (f) { return f.role; }).indexOf(a.ruolo);
+      a.vuole = { lavora: !!(p && p.session), fila: fila };
+      a.sessione = p ? p.session : null;
       if (a.nuovo) { a.nuovo = false; piazza(G, a); }
     });
     // le consegne nuove: si recitano una volta sola (e non quando si riduce il movimento)
-    (modello.consegne || []).forEach(function (c) {
-      var chiave = c.id + '|' + c.da + '|' + c.a;
+    (modello.deliveries || []).forEach(function (c) {
+      var chiave = c.id + '|' + c.from + '|' + c.to;
       if (G.fatte[chiave]) return;
       G.fatte[chiave] = true;
-      var da = G.agenti.filter(function (x) { return x.ruolo === c.da; })[0], a = G.agenti.filter(function (x) { return x.ruolo === c.a; })[0];
+      var da = G.agenti.filter(function (x) { return x.ruolo === c.from; })[0], a = G.agenti.filter(function (x) { return x.ruolo === c.to; })[0];
       if (G.ridotto || !da || !a) return;
-      G.inAttesa.push({ da: c.da, a: c.a, c: c });
+      G.inAttesa.push({ da: c.from, a: c.to, c: c });
     });
     prossimaConsegna(G);
     G.agenti.forEach(function (a) { if (a.piano.length === 0 || a.modo !== 'consegna') rivaluta(G, a, false); });
@@ -270,12 +270,12 @@
   };
 
   // ---- i colleghi al tavolo dei portatili -----------------------------------------------------------------------------------------
-  // Una persona per ogni sessione oltre la prima di un ruolo (modello.altreSessioni). Entra dalla porta dell'open space, siede a un posto
+  // Una persona per ogni sessione oltre la prima di un ruolo (modello.otherSessions). Entra dalla porta dell'open space, siede a un posto
   // libero del tavolo e lavora finche la sessione e aperta; poi si alza ed esce dalla stessa porta. Senza posto resta nell'open space
   // (non si vede: la porta dice quanti sono). Al primo dato (o dopo un ricarico) chi lavora e gia seduto: non entra da fuori.
-  function chiaveSessione(s) { return s.ruolo + '#' + s.id; }
+  function chiaveSessione(s) { return s.role + '#' + s.id; }
   function aggiornaColleghi(G, modello) {
-    var voluti = modello.altreSessioni || [], perChiave = {};
+    var voluti = modello.otherSessions || [], perChiave = {};
     voluti.forEach(function (s) { perChiave[chiaveSessione(s)] = s; });
     var primo = !G.colleghiVisti; G.colleghiVisti = true;
     G.colleghi.forEach(function (k) {
@@ -301,7 +301,7 @@
       for (var i = 0; posto < 0 && i < M.POSTI_TAVOLO; i++) if (!occupati[i]) posto = i;
       if (posto < 0) { G.openSpace.push(s); return; }
       occupati[posto] = true;
-      var k = nuovoAgente(G, s.ruolo, -1);
+      var k = nuovoAgente(G, s.role, -1);
       k.chiave = chiave; k.sessione = s; k.posto = posto; k.modo = 'lavoro'; k.attivita = 'lavora';
       var spot = M.postoTavolo(posto), sv = salvatoCollega(G, chiave);
       var siediSubito = G.ridotto || primo || (sv && sv.seduto);
@@ -364,7 +364,7 @@
       else if (a.vuole.fila >= 0) { if (sv.modo === 'fila' && sv.slot === a.vuole.fila) { pianoFila(G, a, a.vuole.fila); a.piano.shift(); } else pianoFila(G, a, a.vuole.fila); }
       else { a.modo = 'pausa'; a.piano = [{ k: 'fai', posa: 'in piedi', dur: G.rnd() * 3 }]; }
       // una consegna interrotta dal ricarico riparte: chi la portava ricomincia da dov'e
-      if (sv.consegna && a.modo !== 'consegna') G.inAttesa.unshift({ da: sv.consegna.da, a: sv.consegna.a, c: sv.consegna });
+      if (sv.consegna && a.modo !== 'consegna') G.inAttesa.unshift({ da: sv.consegna.from, a: sv.consegna.to, c: sv.consegna });
       return;
     }
     if (a.vuole.lavora) { var s = M.scrivania(a.indice); a.x = s.seduto.x; a.y = s.seduto.y; a.dir = 'u'; pianoLavoro(G, a); a.piano.shift(); a.seduto = true; a.posa = 'scrivania'; a.piano[0].t0 = 0; a.piano[0].inizio && a.piano[0].inizio(a); }
@@ -399,8 +399,8 @@
     r.piano = p; r.ronda = true;
   }
   function passoRobot(G, r, dt) {
-    var m = G.modello, inGiro = !!(m && m.smistatore && m.smistatore.inGiro === true);
-    var pausa = !!(m && m.quota && (m.quota.stato === 'riserva' || m.quota.stato === 'limite'));
+    var m = G.modello, inGiro = !!(m && m.dispatcher && m.dispatcher.inCycle === true);
+    var pausa = !!(m && m.quota && (m.quota.state === 'riserva' || m.quota.state === 'limite'));
     r.t += dt;
     if (r.piano.length) {
       esegui(G, r, dt, function () { });

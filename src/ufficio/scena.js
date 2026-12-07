@@ -37,7 +37,7 @@
   };
   function meteo(cal, ora) {
     if (cal && cal.meteo) return cal.meteo;
-    var tab = METEO[cal && cal.stagione] || METEO.estate;
+    var tab = METEO[cal && cal.season] || METEO.estate;
     var giorno = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
     var r = seme(giorno * 7 + Math.floor(ora / 4) + 1); r(); r();
     var x = r(), acc = 0;
@@ -113,7 +113,7 @@
     { col: '#76869f', picchi: [{ x: 0.3, a: 12, p: 1.1 }, { x: 0.7, a: 10, p: 1.2 }, { x: 1.02, a: 11, p: 1 }] }
   ];
   function paesaggio(c, F, cal, ora, t, tempo) {
-    var st = STAGIONI[cal && cal.stagione] || STAGIONI.estate, inverno = st === STAGIONI.inverno;
+    var st = STAGIONI[cal && cal.season] || STAGIONI.estate, inverno = st === STAGIONI.inverno;
     var notte = Math.min(1, bui(ora) / 0.34) * 0.6, scuro = function (h) { return notte > 0 ? mix(h, '#141a36', notte) : h; };
     var base = F.y + F.h - 3;
     c.save(); c.beginPath(); c.rect(F.x, F.y, F.w, F.h); c.clip();
@@ -214,7 +214,7 @@
   // Natale: il festone e le lucine, la ghirlanda, l'alberello con i regali al posto della pianta in basso; Pasqua: le bandierine, le uova e la colomba sul
   // davanzale e due uova grandi incartate; estate: il ventilatore sulla scrivania di Titolare. Restituisce true se l'alberello prende il posto della pianta.
   function decorazioni(c, cal, t) {
-    var festa = cal && cal.festa, stagione = cal && cal.stagione;
+    var festa = cal && cal.holiday, stagione = cal && cal.season;
     var LUCI = ['#ff4d4d', '#ffd166', '#4dc3ff', '#7cff8a'];
     if (festa === 'natale') {
       for (var x = 4; x <= 80; x++) {
@@ -392,10 +392,10 @@
       var cel = cellaBacheca(k % 5, Math.floor(k / 5));
       var col = board ? board[k] : null;
       if (!col) { if (board) continue; U.testo(c, '?', cel.x + 1, cel.y + 1, '#6b4b2b'); continue; }
-      U.testo(c, col.sigla, cel.x + 1, cel.y + 1, '#3b2a1a');
-      var n = String(col.conteggio);
-      U.testo(c, n, cel.x + cel.w - U.larghezzaTesto(n) - 1, cel.y + 1, col.conteggio > 0 ? '#b3282d' : '#8a6a46');
-      var visibili = Math.min(col.conteggio, 18);
+      U.testo(c, col.abbreviation, cel.x + 1, cel.y + 1, '#3b2a1a');
+      var n = String(col.count);
+      U.testo(c, n, cel.x + cel.w - U.larghezzaTesto(n) - 1, cel.y + 1, col.count > 0 ? '#b3282d' : '#8a6a46');
+      var visibili = Math.min(col.count, 18);
       for (var f = 0; f < visibili; f++) {
         var fx = cel.x + 1 + (f % 6) * 4, fy = cel.y + 8 + Math.floor(f / 6) * 3;
         R(c, fx, fy, 3, 2, COLORI_FOGLIETTI[(k + f) % COLORI_FOGLIETTI.length]);
@@ -453,9 +453,9 @@
     var d = M.scrivania(i), m = d.monitor;
     R(c, m.x, m.y, m.w, m.h, '#2f3140'); R(c, m.x + 9, m.y + m.h, 4, 2, '#2f3140'); R(c, m.x + 6, m.y + m.h + 1, 10, 1, '#454a60');
     var sx = m.x + 1, sy = m.y + 1, sw = m.w - 2, sh = m.h - 2;
-    if (p && p.sessione) {
+    if (p && p.session) {
       R(c, sx, sy, sw, sh, '#0c2a22');
-      var id = '#' + p.sessione.id;
+      var id = '#' + p.session.id;
       U.testo(c, id, sx + 1, sy + 1, '#eafff6');
       var r = Math.floor(t * 2.5);
       for (var l = 0; l < 2; l++) {
@@ -502,7 +502,7 @@
 
   // Tutto cio che sta sotto i personaggi. G: modello, t (secondi di gioco), ora (Date), drops (cartelline appena posate).
   U.disegnaFondo = function (c, sfondo, G) {
-    var data = G.ora, ora = data.getHours() + data.getMinutes() / 60, t = G.t, cal = G.modello ? G.modello.calendario : null;
+    var data = G.ora, ora = data.getHours() + data.getMinutes() / 60, t = G.t, cal = G.modello ? G.modello.calendar : null;
     c.clearRect(0, 0, M.W, M.H);
     cielo(c, ora, t, null, cal);
     c.drawImage(sfondo, 0, 0);
@@ -514,12 +514,12 @@
     macchinaGioco(c, t, G.usoGioco);
     // il refrigeratore: ogni tanto una bolla
     if (Math.floor(t * 1.1) % 4 === 0) R(c, 151, 128 + Math.floor((t * 5) % 5), 1, 1, '#ffffff');
-    var P = G.modello ? G.modello.personaggi : [];
+    var P = G.modello ? G.modello.characters : [];
     for (var i = 0; i < M.MAX_SCRIVANIE; i++) {
       var p = P[i];
       schermo(c, i, p, t);
       var d = M.scrivania(i);
-      if (p && p.codaTotale > 0) pila(c, d.pila.x, d.pila.y, p.codaTotale, null);
+      if (p && p.totalQueue > 0) pila(c, d.pila.x, d.pila.y, p.totalQueue, null);
     }
     portatili(c, G, t);
     // le cartelline posate da poco sulle scrivanie
@@ -531,12 +531,12 @@
     // la stazione dello smistatore
     U.etichetta(c, 'SMIST', 18, 157, '#ffffff');
     // la stanza di Titolare: le voci "da fare tu" sono fogli sulla sua scrivania, tanti quanti sono
-    var n = G.modello ? G.modello.daFareTu.length : 0, S = M.stanza;
+    var n = G.modello ? G.modello.forYouToDo.length : 0, S = M.stanza;
     var vis = Math.min(n, 16);
     for (var k = 0; k < vis; k++) R(c, M.pilaTitolare.x - 10 + (k % 2), M.pilaTitolare.y - 4 - k, 12, 1, k % 2 ? '#e4dcc4' : '#fffdf5');
     if (vis > 0) R(c, M.pilaTitolare.x - 1, M.pilaTitolare.y - 3 - vis, 3, 1, '#d1495b');
     R(c, S.x + 8, 56, 34, 14, '#2f3140'); R(c, S.x + 9, 57, 32, 12, '#10131f');
-    if (G.modello && G.modello.erroreAdo) U.testo(c, 'ADO?', S.x + 11, 60, '#ff9aa8');
+    if (G.modello && G.modello.adoError) U.testo(c, 'ADO?', S.x + 11, 60, '#ff9aa8');
     else U.testo(c, 'LEGGE ' + (Math.floor(t) % 2 ? '.' : ' '), S.x + 11, 60, '#9ad1ff');
     // la targa sopra: DA FARE TU e il numero grande
     R(c, S.x + 36, 6, 28, 22, '#3a3f55'); R(c, S.x + 37, 7, 26, 20, '#f6f1e4');
