@@ -80,9 +80,11 @@ builder.Services.AddSingleton(sp => new Dispatcher(
     sp.GetRequiredService<IBoard>(), sp.GetRequiredService<ICodeHostResolver>(), sp.GetRequiredService<ICiService>(), sp.GetRequiredService<IWorkspace>(),
     sp.GetRequiredService<ISessionRunner>(), sp.GetRequiredService<IStateStore>(), sp.GetRequiredService<DecisionEngine>(), suite.Names, suite.Limits,
     suite.Areas, sp.GetRequiredService<IClock>(), sp.GetRequiredService<ILogger<Dispatcher>>(), new DispatcherOptions { OnlyMine = options.OnlyMine, SuiteRoot = root, MentorFolders = Path.Combine(dataDir, "mentori") },
-    sp.GetRequiredService<ISettingsStore>(), sp.GetRequiredService<IQuotaStore>(), sp.GetService<ITestEnvironments>(), sp.GetRequiredService<ILearningLog>()));
-// D46: il registro dell'apprendimento (la demo nella sua sottocartella)
+    sp.GetRequiredService<ISettingsStore>(), sp.GetRequiredService<IQuotaStore>(), sp.GetService<ITestEnvironments>(), sp.GetRequiredService<ILearningLog>(),
+    sp.GetRequiredService<ISessionLog>()));
+// D46: il registro dell'apprendimento; D62: quello delle sessioni (la demo nella sua sottocartella)
 builder.Services.AddSingleton<ILearningLog>(new JsonlLearningLog(options.Mode == "live" ? dataDir : Path.Combine(dataDir, "demo")));
+builder.Services.AddSingleton<ISessionLog>(new JsonlSessionLog(options.Mode == "live" ? dataDir : Path.Combine(dataDir, "demo")));
 builder.Services.AddSingleton(sp => new DispatcherService(sp.GetRequiredService<Dispatcher>(), sp.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<LiveHub>>(),
     options, TimeSpan.FromMinutes(Math.Max(1, suite.Limits.IntervalMinutes)), sp.GetRequiredService<ILogger<DispatcherService>>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DispatcherService>());
@@ -228,6 +230,18 @@ api.MapGet("/learning", (ILearningLog log, SuiteConfig s, IClock clock) =>
         foreach (var f in Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories)) lessons.AddRange(DevOpsAgents.Core.Memory.MemoryRules.Read(File.ReadAllText(f)));
     var summary = DevOpsAgents.Core.Memory.MemoryRules.Summarize(log.Read(), clock.Now, DevOpsAgents.Core.Memory.MemoryRules.KnownOrigins(lessons));
     return new { summary.Window, summary.Rows, summary.Avoided, Lessons = lessons.Count };
+});
+
+// D62: il riepilogo per card e per settimana (src/riepilogo.ps1): le ultime settimane e le card dell'ultima, o una card sola
+api.MapGet("/summary", (ISessionLog sessions, ILearningLog learning, int? weeks, int? card) =>
+{
+    var cards = DevOpsAgents.Core.Summary.WorkSummary.Cards(sessions.Read(), learning.Read());
+    if (card is { } id) return cards.FirstOrDefault(c => c.Card == id) is { } one ? Results.Ok(one) : Results.NotFound(new { error = $"nessuna sessione registrata per la card {id}" });
+    var w = DevOpsAgents.Core.Summary.WorkSummary.Weeks(cards).TakeLast(Math.Max(1, weeks ?? 8)).ToList();
+    var last = w.LastOrDefault()?.Week;
+    var lastCards = last is null ? [] : cards.Where(c => c.End is { } e && DateTimeOffset.TryParse(e, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d)
+        && DevOpsAgents.Core.Summary.WorkSummary.WeekStart(d).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) == last).ToList();
+    return Results.Ok(new { weeks = w, cards = lastCards });
 });
 
 api.MapGet("/config", (SuiteConfig s) => new

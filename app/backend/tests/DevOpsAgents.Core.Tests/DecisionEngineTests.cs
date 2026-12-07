@@ -96,7 +96,7 @@ public class DecisionEngineTests
     [Fact]
     public void Ready_crea_il_worktree_sposta_in_development_e_lancia_dev_sul_primo_task_aperto()
     {
-        var d = Decide(Fx.Card(K.Ready).Task(8).Task(7).Task(6, "taskChiuso"));
+        var d = Decide(Fx.Card(K.Ready).Task(8).Task(7).Task(6, "taskClosed"));
         Assert.Equal(["CreaWorktree", "SpostaCard", "LanciaSessione"], Kinds(d));
         Assert.Equal(K.InDevelopment, ((MoveCard)d.Actions[1]).State);
         Assert.Equal(7, ((LaunchSession)d.Actions[2]).TaskId);
@@ -228,7 +228,7 @@ public class DecisionEngineTests
     {
         var d = Decide(Fx.Card(K.InDevelopment).Task(7).Last(Fx.Session("dev", "fatto", task: 7)));
         Assert.Equal("taskNonChiuso", Fx.Hold(d).WaitKind);
-        var l = (LaunchSession)Decide(Fx.Card(K.InDevelopment).Task(7, "taskChiuso").Task(8).Last(Fx.Session("dev", "fatto", task: 7))).Actions[0];
+        var l = (LaunchSession)Decide(Fx.Card(K.InDevelopment).Task(7, "taskClosed").Task(8).Last(Fx.Session("dev", "fatto", task: 7))).Actions[0];
         Assert.Equal(("taskSuccessivo", 8), (l.Reason, l.TaskId));
     }
 

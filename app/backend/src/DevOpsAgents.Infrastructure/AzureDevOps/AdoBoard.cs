@@ -103,7 +103,7 @@ public sealed class AdoBoard(AdoClient ado, string boardProject, StateNames name
         if (areas.Count == 0) return [];
         var under = string.Join(" OR ", areas.Select(a => $"[System.AreaPath] UNDER '{a.Replace("'", "''")}'"));
         var q = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '{boardProject}' AND [System.WorkItemType] = 'Feature' " +
-                $"AND [System.State] <> '{names["featureChiusa"]}' AND [System.State] <> '{names["featureRimossa"]}' AND ({under}) ORDER BY [System.Id]";
+                $"AND [System.State] <> '{names["featureClosed"]}' AND [System.State] <> '{names["featureRemoved"]}' AND ({under}) ORDER BY [System.Id]";
         var r = await ado.SendAsync(HttpMethod.Post, $"/{E(boardProject)}/_apis/wit/wiql?api-version=7.1", new { query = q }, ct: ct);
         var ids = r.Items("workItems").Select(w => w.Int("id")!.Value).ToList();
         var features = new List<FeatureInfo>();

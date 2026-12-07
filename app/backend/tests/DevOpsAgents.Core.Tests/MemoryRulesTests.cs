@@ -76,7 +76,7 @@ public class MemoryRulesTests
     }
 
     private static JsonNode Row(string when, int card, string kind, string role, string? lesson = null, string? outcome = null) =>
-        new JsonObject { ["data"] = when, ["card"] = card, ["tipo"] = kind, ["ruolo"] = role, ["lezione"] = lesson, ["esito"] = outcome };
+        new JsonObject { ["data"] = when, ["card"] = card, ["type"] = kind, ["role"] = role, ["lesson"] = lesson, ["outcome"] = outcome };
 
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
 

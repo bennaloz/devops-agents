@@ -52,8 +52,17 @@ public sealed class Dispatcher(
     ISettingsStore? settingsStore = null,
     IQuotaStore? quotaStore = null,
     ITestEnvironments? testEnvironments = null,
-    ILearningLog? learning = null)
+    ILearningLog? learning = null,
+    ISessionLog? sessionLog = null)
 {
+    /// <summary>D62: la riga della sessione nel registro delle sessioni (il riepilogo per card la legge). Come il registro dell'apprendimento, e un di piu.</summary>
+    private void LogSession(int card, string? repo, SessionRecord? s, string role, string sessionId, SessionUsage? usage, string outcome)
+    {
+        if (sessionLog is null) return;
+        try { sessionLog.Add(new SessionLogEntry(card, repo, role, s?.TaskId, sessionId, s?.IsResumed ?? false, s?.Start, clock.Now, usage ?? SessionUsage.None, outcome)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { logger.LogWarning("card {Card}: sessione {Session} non scritta nel registro delle sessioni: {Error}", card, sessionId, e.Message); }
+    }
+
     /// <summary>D46: una riga nel registro dell'apprendimento. Il registro e un di piu: se non si scrive il giro prosegue.</summary>
     private void Learn(int card, string? repo, string kind, string? role, string? reason = null, string? lesson = null, string? outcome = null)
     {
@@ -274,12 +283,12 @@ public sealed class Dispatcher(
                 if (key == K.Closed)
                 {
                     var fs = await board.GetFeatureStateAsync(featureId, ct);
-                    if (string.Equals(fs, names.Get("featureRimossa"), StringComparison.OrdinalIgnoreCase) || string.Equals(fs, names.Get("featureChiusa"), StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(fs, names.Get("featureRemoved"), StringComparison.OrdinalIgnoreCase) || string.Equals(fs, names.Get("featureClosed"), StringComparison.OrdinalIgnoreCase))
                         log($"card {id}: Closed, la Feature {featureId} e gia {fs}: non la tocco");
                     else
                     {
-                        await board.SetStateAsync(featureId, names["featureChiusa"], ct);
-                        log($"card {id}: Closed, la Feature {featureId} e ora {names["featureChiusa"]}");
+                        await board.SetStateAsync(featureId, names["featureClosed"], ct);
+                        log($"card {id}: Closed, la Feature {featureId} e ora {names["featureClosed"]}");
                     }
                 }
                 else log($"card {id}: Removed, la Feature {featureId} non si chiude piu da qui");
@@ -329,6 +338,10 @@ public sealed class Dispatcher(
             local.RunningSession = null;
             if (quotaStore is not null && (result.Quota is not null || result.HitTokenLimit)) await SaveQuotaAsync(result, ct);
 
+            var sessionRepo = card is null ? null : FindArea(card)?.Repo;
+            // la riga del registro: vuota con la causa al posto dell'esito se la sessione non ha dato un risultato, altrimenti con i consumi
+            LogSession(id, sessionRepo, s, role, sid, result.NoResultCause is null ? result.Usage : null,
+                result.NoResultCause ?? (result.HitTokenLimit ? "limite" : result.Failed ? "errore" : result.Outcome ?? ""));
             if (result.NoResultCause is { } cause)
             {
                 if (s is not null) { s.End = null; s.Outcome = null; s.Text = null; }
@@ -772,7 +785,7 @@ public sealed class Dispatcher(
         local.RunningSession = id;
         local.LastRole = l.Role;
         local.ResumedBySystem = false;
-        local.LastSessionByRole[l.Role] = new SessionRecord { Id = id, Role = l.Role, Reason = l.Reason, Start = clock.Now, TaskId = l.TaskId };
+        local.LastSessionByRole[l.Role] = new SessionRecord { Id = id, Role = l.Role, Reason = l.Reason, Start = clock.Now, TaskId = l.TaskId, IsResumed = l.Resume };
         local.WaitingFor = null;
         // il commento dice agli altri smistatori che la card ha una sessione viva (una presa in carico aspetta, spec sezione 19)
         await board.AddCommentAsync(s.Card.Id, $"[smistatore] Sessione {id} {(l.Resume ? "ripresa" : "avviata")}: ruolo {l.Role}, cartella {local.Folder ?? "-"}.", ct);

@@ -17,9 +17,9 @@ public sealed record DockerSettings(IReadOnlyList<string> Command, string Host, 
     {
         var p = Path.Combine(root, "config", "collaudo.json");
         if (!File.Exists(p)) return null;
-        var o = JsonNode.Parse(File.ReadAllText(p))!;
-        return new DockerSettings(o["comandoDocker"]!.AsArray().Select(x => x!.GetValue<string>()).ToList(), o["host"]?.GetValue<string>() ?? "localhost",
-            o["portaBase"]?.GetValue<int>() ?? 21000, o["minutiCreazione"]?.GetValue<double>() ?? 30, o["minutiComandi"]?.GetValue<double>() ?? 3);
+        var o = Core.Configuration.LegacyKeys.Current.ParseStored(File.ReadAllText(p))!;
+        return new DockerSettings(o["dockerCommand"]!.AsArray().Select(x => x!.GetValue<string>()).ToList(), o["host"]?.GetValue<string>() ?? "localhost",
+            o["basePort"]?.GetValue<int>() ?? 21000, o["creationMinutes"]?.GetValue<double>() ?? 30, o["commandsMinutes"]?.GetValue<double>() ?? 3);
     }
 }
 
@@ -62,6 +62,7 @@ public sealed class DockerTestEnvironments(DockerSettings settings, string dataD
     {
         if (file is null || !File.Exists(file)) yield break;
         JsonObject o;
+        // le chiavi sono quelle di chi ha scritto le credenziali (diventano COLLAUDO_<CHIAVE>): niente mappa dei nomi vecchi
         try { o = JsonNode.Parse(File.ReadAllText(file))!.AsObject(); }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { throw new InvalidDataException($"Il file delle credenziali di collaudo {file} non e un JSON valido"); }
         foreach (var (k, n) in o)
@@ -137,7 +138,7 @@ public sealed class DockerTestEnvironments(DockerSettings settings, string dataD
             }
             catch (Exception e) { Append(log, $"creazione dell'ambiente non riuscita: {e.Message}"); }
             var tmp = ResultOf(cardId) + ".tmp";
-            File.WriteAllText(tmp, new JsonObject { ["esito"] = outcome, ["avvio"] = startedAt.ToString("o"), ["fine"] = DateTimeOffset.UtcNow.ToString("o"), ["log"] = log }.ToJsonString());
+            File.WriteAllText(tmp, new JsonObject { ["outcome"] = outcome, ["startup"] = startedAt.ToString("o"), ["end"] = DateTimeOffset.UtcNow.ToString("o"), ["log"] = log }.ToJsonString());
             File.Move(tmp, ResultOf(cardId), overwrite: true);
         }, CancellationToken.None);
         _running[cardId] = (work, stop);
@@ -152,8 +153,8 @@ public sealed class DockerTestEnvironments(DockerSettings settings, string dataD
         {
             var o = JsonFile.Read(ResultOf(cardId));
             if (o is null) return null;
-            if (JsonFile.Date(o["avvio"]) is { } a && Math.Abs((a - startedAt).TotalSeconds) > 2) return null;
-            return new PipelineRun("completed", o["esito"]?.GetValue<string>() == "succeeded" ? "succeeded" : "failed", log);
+            if (JsonFile.Date(o["startup"]) is { } a && Math.Abs((a - startedAt).TotalSeconds) > 2) return null;
+            return new PipelineRun("completed", o["outcome"]?.GetValue<string>() == "succeeded" ? "succeeded" : "failed", log);
         }
         if (Read() is { } done) return Task.FromResult(done);
         if (_running.TryGetValue(cardId, out var r) && !r.Work.IsCompleted) return Task.FromResult(new PipelineRun("inProgress", null, log));

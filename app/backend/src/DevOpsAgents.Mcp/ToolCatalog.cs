@@ -37,7 +37,7 @@ public static class ToolCatalog
                 case "sposta":
                     Add(command, $"Sposta la card {session.CardId} in un altro stato, dato con la chiave di config/stati.json. Il ruolo {session.Role} puo fare solo questi spostamenti: " +
                         string.Join(", ", card.Transitions().Select(t => $"{t.From} -> {t.To}")) + ".",
-                        ([Description("La chiave dello stato di arrivo (per esempio pronto, daChiarire)")] string stato, CancellationToken ct) => Run(() => card.MoveAsync(stato, ct)));
+                        ([Description("La chiave dello stato di arrivo (per esempio readyToDevelop, needsClarification)")] string stato, CancellationToken ct) => Run(() => card.MoveAsync(stato, ct)));
                     break;
                 case "criteri":
                     Add(command, "Riscrive i criteri di accettazione della card, in markdown (tutti: il testo sostituisce quello di prima).",

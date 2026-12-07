@@ -23,6 +23,7 @@ public static class Cli
           feature pausa <id>            mette in pausa una Feature (e riprendi <id>)
           feature sposta <id> <dopo>    la mette subito dopo la Feature <dopo> (0 = in cima)
           da-fare                       cosa aspetta una persona, secondo il supervisore
+          riepilogo [--settimane N] [--card <id>]  D62: per settimana costo e giri delle card, poi le card dell'ultima settimana
           aggiornamento                 lo stato dell'aggiornamento della suite (D53)
           aggiorna                      aggiorna la suite adesso (al prossimo giro del supervisore)
           setup [--hook] [--regole] [--pat] [--pat-github] [--root <repo>] [--claude <cartella>]
@@ -94,14 +95,34 @@ public static class Cli
                 }
                 case ["crea", .. var rest]:
                     return await CreateAsync(rest, http, output);
+                case ["riepilogo", .. var rest]:
+                {
+                    var weeks = 8; int? card = null;
+                    for (var i = 0; i < rest.Length - 1; i++)
+                    {
+                        if (rest[i] == "--settimane" && int.TryParse(rest[i + 1], out var w)) weeks = w;
+                        if (rest[i] == "--card" && int.TryParse(rest[i + 1], out var c)) card = c;
+                    }
+                    var res = await http.GetAsync(card is { } id ? $"/api/summary?card={id}" : $"/api/summary?weeks={weeks}");
+                    var body = await res.Content.ReadAsStringAsync();
+                    if (!res.IsSuccessStatusCode) { output.WriteLine(JsonNode.Parse(body)?["error"]?.ToString() ?? body); return 1; }
+                    var j = JsonNode.Parse(body)!;
+                    if (card is not null) { output.WriteLine(j.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })); return 0; }
+                    output.WriteLine("settimana   card  token medi  minuti medi  primo colpo  giri medi  on-hold  errori");
+                    foreach (var w in j["weeks"]!.AsArray())
+                        output.WriteLine($"{w!["week"],-10} {w["cards"],5} {w["averageTokens"],11} {w["averageMinutes"],12} {w["firstTry"]?.ToString() ?? "-",12} {w["averageReviewCycles"],10} {w["withOnHold"],8} {w["errors"],7}");
+                    foreach (var c in j["cards"]!.AsArray())
+                        output.WriteLine($"  #{c!["card"]} {c["repo"]}: {c["sessions"]} sessioni, {c["token"]} token, {c["agentMinutes"]} min, primo colpo {c["firstTryReview"]?.ToString() ?? "-"}, giri {c["reviewCycles"]}, collaudi respinti {c["rejectedAcceptances"]}, on-hold {c["onHold"]}");
+                    return 0;
+                }
                 case ["aggiornamento"]:
                 {
                     var u = await http.GetFromJsonAsync<JsonObject>("/api/update");
                     if (u!["spento"] is not null) { output.WriteLine("aggiornamento della suite spento"); return 0; }
-                    var e = u["ultimoEsito"];
-                    output.WriteLine($"canale {u["canale"]}, installata {u["installata"]?["hash"]}, disponibile {u["disponibile"]?["hash"]?.ToString() ?? "niente di nuovo"}, " +
-                        $"esito {e?["esito"]}{(e?["errore"] is { } err ? $" ({err})" : "")}{(u["riavvioNecessario"]?.GetValue<bool>() == true ? ", serve un riavvio del servizio" : "")}");
-                    foreach (var p in u["prInArrivo"]?.AsArray() ?? []) output.WriteLine($"  PR {p!["numero"]}: {p["titolo"]}");
+                    var e = u["lastOutcome"];
+                    output.WriteLine($"canale {u["channel"]}, installata {u["installed"]?["hash"]}, disponibile {u["available"]?["hash"]?.ToString() ?? "niente di nuovo"}, " +
+                        $"esito {e?["outcome"]}{(e?["error"] is { } err ? $" ({err})" : "")}{(u["restartRequired"]?.GetValue<bool>() == true ? ", serve un riavvio del servizio" : "")}");
+                    foreach (var p in u["incomingPr"]?.AsArray() ?? []) output.WriteLine($"  PR {p!["numero"]}: {p["title"]}");
                     return 0;
                 }
                 case ["aggiorna"]:

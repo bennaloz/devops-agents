@@ -118,12 +118,12 @@ public class CardToolsTests
     public async Task Sposta_solo_lungo_le_transizioni_del_ruolo_e_ricorda_la_revisione()
     {
         var (t, d, revs) = Make("responsabile");
-        Assert.Equal("Card spostata in 'pronto'.", await t.MoveAsync(K.Ready));
+        Assert.Equal("Card spostata in 'readyToDevelop'.", await t.MoveAsync(K.Ready));
         Assert.Equal($"stato 7 {Fx.N(K.Ready)}", Assert.Single(d.Writes));
         Assert.Equal((7, 4), Assert.Single(revs));
         var e = await Assert.ThrowsAsync<CardToolException>(() => t.MoveAsync(K.ReadyToMerge));
-        Assert.Contains("da 'nuova' a 'daUnire'", e.Message);
-        Assert.Contains("non e una chiave", (await Assert.ThrowsAsync<CardToolException>(() => t.MoveAsync("tagAgenti"))).Message);
+        Assert.Contains("da 'new' a 'readyToMerge'", e.Message);
+        Assert.Contains("non e una chiave", (await Assert.ThrowsAsync<CardToolException>(() => t.MoveAsync("tagAgents"))).Message);
         Assert.Contains("non puo spostare", (await Assert.ThrowsAsync<CardToolException>(() => Make("dev").Tools.MoveAsync(K.Ready))).Message);
     }
 

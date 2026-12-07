@@ -124,6 +124,8 @@ public sealed class SessionRecord
     /// <summary>Il testo del riepilogo della sessione (diventa l'allegato del ruolo dopo).</summary>
     public string? Text { get; set; }
     public int? TaskId { get; init; }
+    /// <summary>D62: ripresa di una sessione di prima (claude --resume), per il registro delle sessioni.</summary>
+    public bool IsResumed { get; init; }
     [JsonIgnore] public bool IsFinished => End is not null;
 }
 

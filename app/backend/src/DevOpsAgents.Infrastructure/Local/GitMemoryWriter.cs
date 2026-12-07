@@ -303,7 +303,7 @@ public sealed class GitMemoryWriter(MemoryWriterOptions o, ICodeHost host, IPull
             if (!File.Exists(file)) return null;
             using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var sr = new StreamReader(fs, Encoding.UTF8);
-            var rows = sr.ReadToEnd().Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => { try { return JsonNode.Parse(l); } catch { return null; } });
+            var rows = sr.ReadToEnd().Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => { try { return Core.Configuration.LegacyKeys.Current.ParseStored(l); } catch { return null; } });
             var known = MemoryRules.KnownOrigins(MemoryFiles().SelectMany(f => MemoryRules.Read(ReadFile(f))));
             return MemoryRules.Summarize(rows, DateTimeOffset.UtcNow, known);
         }

@@ -14,13 +14,23 @@ app/
   frontend/                          dashboard Angular (kanban per stato, log del giro, giri a richiesta, aggiornamenti live)
 ```
 
+## I nomi in inglese e i dati di prima
+
+Dal 4/12 il codice e le chiavi dei file di config (`config/*.json`) e dei dati salvati sono in inglese, come nella versione PowerShell
+(`docs/superpowers/plans/2026-12-03-nomi-in-inglese.md`). Un file scritto prima, con le chiavi italiane (`impostazioni.json`, `quota.json`,
+`soglia-quota.json`, `aggiornamento.json`, `pat-info.json`, i registri, una config copiata da una versione vecchia), si legge lo stesso: passa
+da `LegacyKeys` (`Core/Configuration/LegacyKeys.cs`), che usa la stessa mappa della versione PowerShell, `src/legacy-keys.json`, e legge le
+chiavi senza distinguere le maiuscole come `Get-Field`. Si scrive solo con i nomi nuovi, quindi un file migra al primo salvataggio. Le
+credenziali di collaudo (`~/.claude/collaudo/<repo>.json`) non passano dalla mappa: le loro chiavi sono quelle di chi le scrive. Restano in
+italiano i nomi dei file, i ruoli, i comandi di `card.ps1`, i motivi dei lanci e il modello che legge il JavaScript dell'ufficio.
+
 ## Come e fatto
 
 - **Il motore decisionale** (`DecisionEngine`) e la conversione di `Get-Decisione` di `src/Decisioni.psm1`: funzione pura, dato lo
   stato della card e il contesto del giro restituisce le azioni e il motivo di un fermo. Le azioni hanno lo stesso nome
   dell'originale (`LanciaSessione`, `SpostaCard`, `MettiInAttesa`, ...).
 - **Le porte** (`Core/Ports`) separano il motore dal mondo: `IBoard` (Azure DevOps Boards), `ICodeHost` (Azure Repos o GitHub,
-  scelto per area con `"sorgente"` in `config/mappa.json`), `ICiService` (Azure Pipelines), `IWorkspace` (worktree git),
+  scelto per area con `"source"` in `config/mappa.json`), `ICiService` (Azure Pipelines), `IWorkspace` (worktree git),
   `ISessionRunner` (claude -p), `IStateStore` (stato locale delle card).
 - **L'orchestratore** (`Dispatcher`) fa il giro dello smistatore: chiude le sessioni finite, legge le card assegnate all'utente
   del PAT, costruisce l'istantanea, decide ed esegue. Con il giro di prova non scrive niente, come `-WhatIf`.
@@ -57,7 +67,7 @@ In `src/DevOpsAgents.Api/appsettings.json`, sezione `DevOpsAgents`:
 | --- | --- | --- |
 | `Mode` | `demo` | `live`: Azure DevOps, Azure Repos o GitHub, git e claude veri |
 | `AllowWrites` | `false` | Spento, ogni giro e di prova. Accenderlo solo dopo aver confrontato i giri di prova con lo smistatore PowerShell |
-| `AutoRun` | `false` | Il giro automatico ogni `intervalloMinuti` di `config/limiti.json` |
+| `AutoRun` | `false` | Il giro automatico ogni `intervalMinutes` di `config/limiti.json` |
 | `OnlyMine` | `true` | Solo le card assegnate all'utente del PAT, come lo smistatore PowerShell |
 | `WorktreeRoot` | `C:/develop/GIT/_wt` | Dove nascono i worktree delle card |
 | `DataDir` | `%LOCALAPPDATA%/DevOps.Agents.Net` | Stato locale e flussi delle sessioni (separati da quelli del PowerShell) |
@@ -86,6 +96,7 @@ hanno stati locali separati e farebbero partire due volte le stesse sessioni.
 | `devops-agents feature pausa <id>` / `riprendi <id>` | Pausa di una Feature |
 | `devops-agents feature sposta <id> <dopo>` | Riordino: `<dopo>` e l'id della Feature che la precede, 0 la mette in cima |
 | `devops-agents da-fare` | I problemi aperti del supervisore: cosa aspetta te |
+| `devops-agents riepilogo [--settimane N] [--card <id>]` | `src/riepilogo.ps1` (D62): per settimana card, token e minuti medi, revisione al primo colpo, giri, on-hold ed errori; poi le card dell'ultima settimana, o una card sola (`GET /api/summary`) |
 | `devops-agents aggiornamento` / `aggiorna` | Lo stato dell'aggiornamento della suite (D53) e "aggiorna adesso" |
 | `devops-agents setup [--hook] [--regole] [--pat] [--pat-github]` | `Install-Attrezzi.ps1` in locale: gli hook .NET in `~/.claude/settings.json` (con la copia di salvataggio, senza doppioni), le skill (giunzioni su Windows, link altrove), i due PAT di Azure DevOps creati con az (vecchi revocati, login tolto se l'ha fatto lui) e i token di GitHub. La pianificazione non serve: c'e il servizio |
 | `devops-agents crea --tipo <User Story\|Bug\|Feature> --titolo <t> --area <a> --file <md> [--feature <id>] [--dopo <id,...>] [--senza-test] [--prova-umana] [--bug] [--raggruppa]` | `card.ps1 crea`: una card figlia di una Feature (D60), o una Feature con la card di chiusura (D52) o che raggruppa. Il markdown ha le sezioni Descrizione, Criteri di accettazione, Recinto, Riferimenti. Solo con `Mode=live`, mai dentro una sessione di ruolo |
@@ -130,7 +141,7 @@ come `src/memoria.ps1`: worktree fisso del ramo `memoria/in-prova` registrato ne
 stesso nome del PowerShell (le due versioni non scrivono insieme), base di scrittura (PR attiva: il ramo; ramo unito o chiuso: develop con
 `--force-with-lease`), id che non si riusano (storia di develop, del ramo e del reflog), tetto per file, commit, push e PR con le lezioni in
 prova, le note di conflitto e il riassunto dell'apprendimento. Il repo della PR e quello degli attrezzi nel progetto della board; la voce
-facoltativa `"memoria": { "repo", "progettoAdo", "sorgente", "repoGithub" }` di `mappa.json` lo sposta (per esempio su GitHub).
+facoltativa `"memory": { "repo", "adoProject", "source", "githubRepo" }` di `mappa.json` lo sposta (per esempio su GitHub).
 
 `card.ps1 crea` e `devops-agents crea` (sotto), con gli stessi controlli (`Core/Agents/CardCreator.cs`).
 
@@ -146,7 +157,7 @@ echo '{"tool_input":{"command":"cat ~/.claude/pat.txt"}}' | ATTREZZI_RUOLO=dev d
 ```
 
 Exit 2 blocca e il messaggio su stderr torna al modello; in circa un decimo di secondo. Lo smistatore .NET li passa a ogni sessione con
-`--settings`, cosi valgono per i ruoli anche dove non sono installati. I test girano sugli stessi 129 casi di `hooks/Test-Hooks.ps1`,
+`--settings`, cosi valgono per i ruoli anche dove non sono installati. I test girano sugli stessi 132 casi di `hooks/Test-Hooks.ps1`,
 esportati in `tests/DevOpsAgents.Core.Tests/Hooks/casi-hook.json`: un caso nuovo si aggiunge a `Test-Hooks.ps1` e si riesporta.
 
 ## L'aggiornamento della suite (D53)
@@ -233,6 +244,11 @@ script al posto di claude).
 | Pausa e priorita delle Feature, pausa di sistema, soglia sulla finestra di 5 ore, Feature obbligatoria in New (D60) | portato, con test; dashboard con ordine, pausa/riprendi e pausa del sistema |
 | Collaudo nell'ambiente Docker della card (D59): creazione da compose nel worktree, slot e porte, limite `ambientiCollaudo`, URL al collaudatore, ambiente buttato all'uscita dal Test e orfani; credenziali di prova `COLLAUDO_*` al collaudatore | portato, con test (docker finto) |
 | Cosa fare negli on-hold (D57): gesto del ruolo o testo predefinito nel commento, nello stato e nella dashboard; descrizione della PR salvata prima della PR (D58) e titolo dal ramo | portato, con test |
+| Recinto sui file della PR e posto in sviluppo per componente (D62): file della PR e `azure-pipelines/build-paths.json` dalla destinazione (Azure Repos e GitHub), i file fuori recinto al reviewer con la PR verde; `developmentSlotPerComponent` | portato, con test |
+| Riepilogo per card e per settimana (D62): registro delle sessioni (`registro-sessioni.jsonl`, con i consumi dell'evento result), `GET /api/summary`, `devops-agents riepilogo` | portato, con test; nella dashboard non ancora |
+| Grafo degli stati (D62): `config/grafo.json` verificato contro il motore .NET (`StateGraphTests`) e contro `config/ruoli.json` | portato |
+| Run su Forgejo nella sezione Pipeline ("in coda" con la posizione del relay, worker FJ dal tag della run), stagioni e feste dell'ufficio | portato |
+| Nomi in inglese di config e dati, con la lettura doppia dei file di prima (`src/legacy-keys.json`) | portato |
 | Quota letta dai `rate_limit_event` delle sessioni, pausa dopo il limite di token (D51) | portato |
 | Funzionalita di piu card con card di chiusura (D52): ramo della funzionalita, card In feature branch, card di chiusura con PR verso develop, sorelle, vincolo sul commit, CI rossa al responsabile, Bug di correzione e allinea-develop, Feature Active e Resolved, worktree in sola lettura del collaudatore | portato, con test, compresa la Feature che passa Closed quando la card di chiusura si chiude |
 | Passata del responsabile prima di un on-hold (D42), on-hold sciolti da soli quando la validazione torna verde (D51), ripresa automatica una volta dopo silenzio o processo morto, sessione fallita in on-hold | portato, con test |
@@ -244,5 +260,5 @@ script al posto di claude).
 | Vista: sezione Pipeline, Apprendimento, Ufficio, Suite | portate come schede della dashboard: Pipeline (run da approvare, in coda, in corso, falliti con il motivo, agenti dei pool; `GET /api/pipelines`), Apprendimento (per ruolo e settimana, lezioni che hanno evitato un blocco; `GET /api/learning`), Suite (stato dell'aggiornamento e "aggiorna adesso"), Ufficio (il gioco di `src/ufficio` con il modello portato in `Core/View/Office.cs`, `/ufficio.html` e `/ufficio.json`). In demo le pipeline sono finte. Non portate: le pagine delle singole sessioni e dei brief della vista |
 | `card.ps1` e `memoria.ps1` (gli attrezzi degli agenti sulla board) | portati come server MCP (`devops-agents-mcp`), strumenti filtrati per ruolo, con test e una prova con la CLI di Claude Code. `card.ps1 crea` e il comando `devops-agents crea` |
 | Scrittura della memoria dei ruoli (`memoria.ps1`, D46) | portata (`GitMemoryWriter`), con git vero nei test: lettura, scrivi, rivedi, togli, conflitto, base dopo la fusione, tetto, lucchetto condiviso con il PowerShell |
-| Hook di Claude Code (`hooks/*.ps1`) | portati (`devops-agents-hook`), sugli stessi 129 casi di `Test-Hooks.ps1`, passati alle sessioni con `--settings`; anche `deny-no-verify` e `suggest-compact` |
+| Hook di Claude Code (`hooks/*.ps1`) | portati (`devops-agents-hook`), sugli stessi 132 casi di `Test-Hooks.ps1`, passati alle sessioni con `--settings`; anche `deny-no-verify` e `suggest-compact` |
 | Riga di comando, servizio Windows e systemd, container | portato: `devops-agents` (CLI), `UseWindowsService`/`UseSystemd`, `app/Dockerfile` e `app/docker-compose.yml` |

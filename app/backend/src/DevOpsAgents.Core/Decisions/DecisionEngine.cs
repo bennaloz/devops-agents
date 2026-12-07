@@ -256,8 +256,8 @@ public sealed class DecisionEngine
             var f = a.Feature!;
             if (f.Branch is null) actions.Add(new CreateFeatureBranch(f.Feature.Id));
             actions.Add(new CreateWorktree(f.Branch, FeatureCard: true));
-            if (string.Equals(f.Feature.State, a.Ctx.Names.Get("featureNuova"), StringComparison.OrdinalIgnoreCase))
-                actions.Add(new UpdateFeature(f.Feature.Id, "featureAttiva"));
+            if (string.Equals(f.Feature.State, a.Ctx.Names.Get("featureNew"), StringComparison.OrdinalIgnoreCase))
+                actions.Add(new UpdateFeature(f.Feature.Id, "featureActive"));
         }
         else actions.Add(new CreateWorktree());
         actions.Add(new MoveCard(K.InDevelopment));
@@ -573,9 +573,9 @@ public sealed class DecisionEngine
     {
         var f = a.Feature!.Feature;
         var names = a.Ctx.Names;
-        if (string.Equals(f.State, names.Get("featureChiusa"), StringComparison.OrdinalIgnoreCase)) return [];
-        if (string.Equals(f.State, names.Get("featureRisolta"), StringComparison.OrdinalIgnoreCase) && a.Local.FeatureToClose is not null) return [];
-        return [new UpdateFeature(f.Id, "featureRisolta", CloseLater: true)];
+        if (string.Equals(f.State, names.Get("featureClosed"), StringComparison.OrdinalIgnoreCase)) return [];
+        if (string.Equals(f.State, names.Get("featureResolved"), StringComparison.OrdinalIgnoreCase) && a.Local.FeatureToClose is not null) return [];
+        return [new UpdateFeature(f.Id, "featureResolved", CloseLater: true)];
     }
 
     private static bool SiblingMerged(StateNames names, Sibling s) => names.KeyOf(s.State) is K.InFeatureBranch or K.ReadyToDeployTest or K.ReadyToRelease or K.Releasing or K.Closed;

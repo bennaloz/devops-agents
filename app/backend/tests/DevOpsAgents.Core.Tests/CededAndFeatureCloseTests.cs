@@ -61,7 +61,7 @@ public class CededAndFeatureCloseTests
         var prova = await w.Dispatcher().RunRoundAsync(whatIf: true);
         Assert.Contains(prova.Log, l => l == "card 90: e Closed: chiuderei la Feature 10");
         var r3 = await w.Dispatcher().RunRoundAsync(whatIf: false);
-        Assert.Contains($"stato 10 {Fx.N("featureChiusa")}", w.Writes);
+        Assert.Contains($"stato 10 {Fx.N("featureClosed")}", w.Writes);
         Assert.Null(w.State[90].FeatureToClose);
         Assert.Contains(r3.Log, l => l == "card 90: Closed, la Feature 10 e ora Closed");
     }

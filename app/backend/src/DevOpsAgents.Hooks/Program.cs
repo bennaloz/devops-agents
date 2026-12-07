@@ -1,4 +1,5 @@
 using System.Text;
+using DevOpsAgents.Core.Configuration;
 using DevOpsAgents.Core.Hooks;
 
 // Gli hook PreToolUse di Claude Code (hooks/*.ps1 in .NET): Claude Code manda l'input JSON su stdin.
@@ -15,6 +16,9 @@ string? root = null;
 for (var i = 1; i < args.Length - 1; i++) if (args[i] == "--root") root = args[i + 1];
 root ??= FindRoot(AppContext.BaseDirectory);
 var config = root is null ? "config" : Path.Combine(root, "config");
+// i file di config scritti prima della rinomina in inglese si leggono con la mappa dei nomi vecchi (src/legacy-keys.json)
+if (root is not null && File.Exists(Path.Combine(root, "src", "legacy-keys.json")))
+    LegacyKeys.Current = LegacyKeys.Parse(File.ReadAllText(Path.Combine(root, "src", "legacy-keys.json")));
 
 Console.InputEncoding = new UTF8Encoding(false);
 Console.OutputEncoding = new UTF8Encoding(false);

@@ -152,8 +152,9 @@ internal sealed class World : IBoard, ICodeHost, ICodeHostResolver, ICiService, 
     public Task<Dictionary<int, CardLocalState>> LoadAsync(CancellationToken ct = default) => Task.FromResult(State);
     public Task SaveAsync(IReadOnlyDictionary<int, CardLocalState> s, CancellationToken ct = default) { State = s.ToDictionary(); return Task.CompletedTask; }
 
-    public Dispatcher Dispatcher(bool onlyMine = true, AreaMapping? area = null, Limits? limits = null) =>
-        new(this, this, this, this, this, this, new DecisionEngine(), Fx.Names, limits ?? new Limits(), [area ?? Fx.Area], this, NullLogger<Dispatcher>.Instance, new DispatcherOptions { OnlyMine = onlyMine });
+    public Dispatcher Dispatcher(bool onlyMine = true, AreaMapping? area = null, Limits? limits = null, ISessionLog? sessionLog = null) =>
+        new(this, this, this, this, this, this, new DecisionEngine(), Fx.Names, limits ?? new Limits(), [area ?? Fx.Area], this, NullLogger<Dispatcher>.Instance, new DispatcherOptions { OnlyMine = onlyMine },
+            sessionLog: sessionLog);
 }
 
 public class DispatcherTests
@@ -167,7 +168,7 @@ public class DispatcherTests
         Assert.Empty(w.Writes);
         Assert.Empty(w.Started);
         Assert.Empty(w.State[42].LastSessionByRole);
-        Assert.Equal(["CreaWorktree", "SpostaCard -> inSviluppo", "LanciaSessione dev (pronto)"], r.Cards.Single().Actions);
+        Assert.Equal(["CreaWorktree", "SpostaCard -> inDevelopment", "LanciaSessione dev (pronto)"], r.Cards.Single().Actions);
         Assert.Contains(r.Log, l => l.StartsWith("card 42: farei"));
     }
 

@@ -20,7 +20,7 @@ public class FeatureCardTests
         var d = D(Fx.Card(K.Ready).InFeature(f));
         Assert.Equal(["CreaRamoFunzionalita", "CreaWorktree", "AggiornaFeature", "SpostaCard", "LanciaSessione"], Kinds(d));
         Assert.Equal((null, true), (((CreateWorktree)d.Actions[1]).Base, ((CreateWorktree)d.Actions[1]).FeatureCard));
-        Assert.Equal("featureAttiva", ((UpdateFeature)d.Actions[2]).State);
+        Assert.Equal("featureActive", ((UpdateFeature)d.Actions[2]).State);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class ClosingCardTests
         Assert.Equal(["SpostaCard", "AggiornaFeature"], Kinds(d));
         Assert.Equal(K.ReadyToDeployTest, ((MoveCard)d.Actions[0]).State);
         var u = (UpdateFeature)d.Actions[1];
-        Assert.Equal(("featureRisolta", true), (u.State, u.CloseLater));
+        Assert.Equal(("featureResolved", true), (u.State, u.CloseLater));
         var closed = Fx.Feature(closing: true, feature: Fx.Feature10 with { State = "Closed" }, siblings: Merged);
         Assert.Equal(["SpostaCard"], Kinds(D(Fx.Card(K.ReadyToMerge).InFeature(closed).With(s => s.Branch = "b").Pr(Validations.None, PrStatuses.Completed))));
     }
@@ -276,7 +276,7 @@ public class FeatureDispatcherTests
         Child(w, 42, K.Ready);
         Child(w, 90, K.Draft, [Fx.Names.ClosingTag!]);
         await w.Dispatcher().RunRoundAsync(whatIf: false);
-        Assert.Equal(["ramo feature/f10-x", "worktree 42 da feature/f10-x", $"stato 10 {Fx.N("featureAttiva")}", $"stato 42 {Fx.N(K.InDevelopment)}",
+        Assert.Equal(["ramo feature/f10-x", "worktree 42 da feature/f10-x", $"stato 10 {Fx.N("featureActive")}", $"stato 42 {Fx.N(K.InDevelopment)}",
             "commento 42 [smistatore] Sessione s1 avviata: ruolo dev, cartella /wt/42."], w.Writes);
         Assert.Equal("feature/f10-x", w.State[42].Destination);
     }

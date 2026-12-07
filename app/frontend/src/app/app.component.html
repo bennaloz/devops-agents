@@ -233,17 +233,17 @@
         <p class="tenue">L'aggiornamento automatico della suite e spento (modalita demo, container, o AutoUpdate=false).</p>
       } @else {
         <dl class="suite">
-          <dt>Canale</dt><dd>{{ u.canale }} · aggiornamento automatico {{ u.automatico ? 'acceso' : 'spento' }}</dd>
-          <dt>Installata</dt><dd>{{ u.installata?.hash }} <span class="tenue">{{ u.installata?.data | date: 'dd/MM/yyyy' }}</span></dd>
-          <dt>Disponibile</dt><dd>{{ u.disponibile ? u.disponibile.hash : 'niente di nuovo' }}</dd>
-          <dt>Ultimo controllo</dt><dd>{{ u.ultimoControllo ? (u.ultimoControllo | date: 'dd/MM HH:mm') : 'mai' }} @if (u.erroreControllo) { <span class="rosso">{{ u.erroreControllo }}</span> }</dd>
+          <dt>Canale</dt><dd>{{ u.channel }} · aggiornamento automatico {{ u.automatic ? 'acceso' : 'spento' }}</dd>
+          <dt>Installata</dt><dd>{{ u.installed?.hash }} <span class="tenue">{{ u.installed?.data | date: 'dd/MM/yyyy' }}</span></dd>
+          <dt>Disponibile</dt><dd>{{ u.available ? u.available.hash : 'niente di nuovo' }}</dd>
+          <dt>Ultimo controllo</dt><dd>{{ u.lastCheck ? (u.lastCheck | date: 'dd/MM HH:mm') : 'mai' }} @if (u.checkError) { <span class="rosso">{{ u.checkError }}</span> }</dd>
           <dt>Stato</dt><dd>{{ describeUpdate(u) }}</dd>
         </dl>
-        @if (u.riavvioNecessario) { <div class="banner pausa">La versione nuova cambia il servizio .NET: ripubblicalo e riavvialo per usarla.</div> }
-        @if (u.prInArrivo?.length) {
+        @if (u.restartRequired) { <div class="banner pausa">La versione nuova cambia il servizio .NET: ripubblicalo e riavvialo per usarla.</div> }
+        @if (u.incomingPr?.length) {
           <h3>PR in arrivo</h3>
           <ul class="semplice">
-            @for (p of u.prInArrivo; track p.numero) { <li>@if (p.url) { <a [href]="p.url" target="_blank" rel="noopener">PR {{ p.numero }}</a> } @else { PR {{ p.numero }} }: {{ p.titolo }}</li> }
+            @for (p of u.incomingPr; track p.numero) { <li>@if (p.url) { <a [href]="p.url" target="_blank" rel="noopener">PR {{ p.numero }}</a> } @else { PR {{ p.numero }} }: {{ p.title }}</li> }
           </ul>
         }
         <button type="button" (click)="requestUpdate()" [disabled]="busy()">aggiorna adesso</button>

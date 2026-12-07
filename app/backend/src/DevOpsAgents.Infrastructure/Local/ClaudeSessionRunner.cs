@@ -217,7 +217,15 @@ public sealed class ClaudeSessionRunner(SuiteConfig config, TokenStore tokens, C
         var failed = (isError || subtypeKo || (denied && outcome is null)) && reset is null;
         // D46: le lezioni che il ruolo dice di aver seguito, una riga LEZIONE: <id> ciascuna (con l'etichetta in prova copiata dal titolo)
         var lessons = Lezione.Matches(text).Select(x => x.Groups[1].Value).Distinct().ToList();
-        return new SessionResult(outcome, text, reset is not null, reset, quota, failed, Lessons: lessons);
+        return new SessionResult(outcome, text, reset is not null, reset, quota, failed, Lessons: lessons, Usage: UsageOf(final));
+    }
+
+    /// <summary>D62: turni e token dall'evento result (num_turns, usage), come Get-EsitoSessione; quello che manca vale zero.</summary>
+    public static SessionUsage UsageOf(JsonNode? result)
+    {
+        static long N(JsonNode? n) => n is not JsonValue v ? 0 : v.TryGetValue<long>(out var l) ? l : v.TryGetValue<double>(out var d) ? (long)d : 0;
+        var u = result?["usage"];
+        return new SessionUsage((int)N(result?["num_turns"]), N(u?["input_tokens"]), N(u?["output_tokens"]), N(u?["cache_read_input_tokens"]), N(u?["cache_creation_input_tokens"]));
     }
 
     private static double? Utilization(JsonNode? w) => w?["utilization"] is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;

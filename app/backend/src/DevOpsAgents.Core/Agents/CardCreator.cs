@@ -122,9 +122,9 @@ public sealed class CardCreator(ICardCreator creator, ICardEditor board, StateNa
     {
         var f = await board.GetWorkItemAsync(featureId, ct);
         if (f.Type != "Feature") throw new CardToolException($"il work item {featureId} non e una Feature (e: {f.Type})");
-        if (string.Equals(f.State, names.Get("featureRimossa"), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(f.State, names.Get("featureRemoved"), StringComparison.OrdinalIgnoreCase))
             throw new CardToolException($"la Feature {featureId} e {f.State}: non si aggiungono card a una Feature rimossa");
-        if (string.Equals(f.State, names.Get("featureRisolta"), StringComparison.OrdinalIgnoreCase) || string.Equals(f.State, names.Get("featureChiusa"), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(f.State, names.Get("featureResolved"), StringComparison.OrdinalIgnoreCase) || string.Equals(f.State, names.Get("featureClosed"), StringComparison.OrdinalIgnoreCase))
             throw new CardToolException($"la Feature {featureId} e {f.State}: la funzionalita e gia in develop, il lavoro nuovo va in una Feature nuova");
         var children = (await board.GetFeatureChildrenAsync(featureId, ct)).Where(c => names.KeyOf(c.State) != StateKeys.Removed);
         var d52 = children.Any(c => names.ClosingTag is { } t && c.Tags.Contains(t, StringComparer.Ordinal));

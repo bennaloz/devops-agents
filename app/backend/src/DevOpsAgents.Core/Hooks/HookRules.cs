@@ -215,13 +215,13 @@ public static class HookRules
     public static HashSet<string> TesterAllowedHosts(string? mappaJson, string? collaudoJson)
     {
         var allowed = new HashSet<string>(["acme.visualstudio.com", "dev.azure.com", "localhost", "127.0.0.1"], StringComparer.OrdinalIgnoreCase);
-        var map = JsonNode.Parse(mappaJson ?? throw new FileNotFoundException("mappa.json non trovato"));
+        var map = Configuration.LegacyKeys.Current.ParseStored(mappaJson ?? throw new FileNotFoundException("mappa.json non trovato"));
         static string? HostOf(string? u) => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Host.Length > 0 ? x.Host : null;
-        var areas = map?["aree"]?.AsArray().Where(a => a is not null).ToList() ?? [];
-        if (areas.Any(a => a!["sorgente"]?.GetValue<string>() == "github")) { allowed.Add("github.com"); allowed.Add("api.github.com"); }
-        if (HostOf(map?["organizzazione"]?.GetValue<string>()) is { } org) allowed.Add(org);
+        var areas = map?["areas"]?.AsArray().Where(a => a is not null).ToList() ?? [];
+        if (areas.Any(a => a!["source"]?.GetValue<string>() == "github")) { allowed.Add("github.com"); allowed.Add("api.github.com"); }
+        if (HostOf(map?["organization"]?.GetValue<string>()) is { } org) allowed.Add(org);
         foreach (var a in areas) if (HostOf(a!["urlTest"]?.GetValue<string>()) is { } h) allowed.Add(h);
-        if (collaudoJson is not null && JsonNode.Parse(collaudoJson)?["host"]?.GetValue<string>() is { Length: > 0 } th) allowed.Add(th);
+        if (collaudoJson is not null && Configuration.LegacyKeys.Current.ParseStored(collaudoJson)?["host"]?.GetValue<string>() is { Length: > 0 } th) allowed.Add(th);
         return allowed;
     }
 

@@ -148,28 +148,28 @@ export interface LearningSummary {
 
 /** D53: lo stato dell'aggiornamento della suite (aggiornamento.json, con le chiavi della versione PowerShell). */
 export interface UpdateStatus {
-  spento?: boolean; canale?: string; automatico?: boolean; riavvioNecessario?: boolean;
-  installata?: { canale: string; hash: string; data?: string }; disponibile?: { canale: string; hash: string; data?: string } | null;
-  ultimoControllo?: string; erroreControllo?: string | null;
-  ultimoEsito?: { esito: string; quando?: string; errore?: string; file?: string[]; elenco?: { nome: string; richiesta: string; trovata?: string }[]; sessioni?: number };
-  prInArrivo?: { numero: number; titolo: string; url?: string }[];
+  spento?: boolean; channel?: string; automatic?: boolean; restartRequired?: boolean;
+  installed?: { channel: string; hash: string; data?: string }; available?: { channel: string; hash: string; data?: string } | null;
+  lastCheck?: string; checkError?: string | null;
+  lastOutcome?: { outcome: string; when?: string; error?: string; file?: string[]; list?: { name: string; request: string; found?: string }[]; sessioni?: number };
+  incomingPr?: { numero: number; title: string; url?: string }[];
 }
 
 /** La frase dell'esito dell'aggiornamento, come il riquadro Suite della vista. */
 export function describeUpdate(u: UpdateStatus): string {
-  const e = u.ultimoEsito;
+  const e = u.lastOutcome;
   if (!e) return 'nessun controllo ancora fatto dal supervisore';
-  switch (e.esito) {
-    case 'aggiornato': return u.disponibile ? 'aggiornato, ma c\'e gia una versione piu nuova' : 'aggiornata all\'ultima versione';
+  switch (e.outcome) {
+    case 'aggiornato': return u.available ? 'aggiornato, ma c\'e gia una versione piu nuova' : 'aggiornata all\'ultima versione';
     case 'daAggiornare': return 'c\'e una versione nuova: l\'aggiornamento automatico e spento, aggiorna a mano';
     case 'inAttesaSessioni': return `versione nuova in attesa: ${e.sessioni ?? 0} sessioni di agenti in corso`;
     case 'modificheLocali': return `la copia ha modifiche locali che non so spostare: ${(e.file ?? []).join(', ')}`;
-    case 'requisitiMancanti': return `requisiti mancanti: ${(e.elenco ?? []).map(r => `${r.nome} ${r.richiesta} (c'e ${r.trovata ?? 'niente'})`).join(', ')}`;
-    case 'fallitoTornatoIndietro': return `aggiornamento fallito, tornata alla versione di prima: ${e.errore ?? ''}`;
+    case 'requisitiMancanti': return `requisiti mancanti: ${(e.list ?? []).map(r => `${r.name} ${r.request} (c'e ${r.found ?? 'niente'})`).join(', ')}`;
+    case 'fallitoTornatoIndietro': return `aggiornamento fallito, tornata alla versione di prima: ${e.error ?? ''}`;
     case 'copiaAvanti': return 'la copia ha commit che origine non ha: niente da prendere';
     case 'divergente': return 'la copia e divergente da origine: va sistemata a mano';
     case 'ramoCanaleDivergente': return 'il ramo locale del canale ha commit che origine non ha: va sistemato a mano';
-    case 'errore': return `errore: ${e.errore ?? ''}`;
-    default: return e.esito;
+    case 'errore': return `errore: ${e.error ?? ''}`;
+    default: return e.outcome;
   }
 }

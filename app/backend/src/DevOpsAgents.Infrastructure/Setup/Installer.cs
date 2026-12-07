@@ -221,10 +221,10 @@ public sealed class Installer(string claudeDir, TextWriter output)
             var old = new List<string>();
             try
             {
-                if (File.Exists(infoPath) && JsonNode.Parse(File.ReadAllText(infoPath)) is JsonObject info)
+                if (File.Exists(infoPath) && Core.Configuration.LegacyKeys.Current.ParseStored(File.ReadAllText(infoPath)) is JsonObject info)
                 {
-                    foreach (var k in new[] { "smistatore", "solaLettura" }) if (info[k]?["authorizationId"]?.GetValue<string>() is { Length: > 0 } id) old.Add(id);
-                    foreach (var id in info["daRevocare"] as JsonArray ?? []) if (id?.GetValue<string>() is { Length: > 0 } s) old.Add(s);
+                    foreach (var k in new[] { "dispatcher", "readOnly" }) if (info[k]?["authorizationId"]?.GetValue<string>() is { Length: > 0 } id) old.Add(id);
+                    foreach (var id in info["toRevoke"] as JsonArray ?? []) if (id?.GetValue<string>() is { Length: > 0 } s) old.Add(s);
                 }
             }
             catch { output.WriteLine("Pat: pat-info.json illeggibile, i PAT vecchi non si revocano da qui."); }
@@ -233,7 +233,7 @@ public sealed class Installer(string claudeDir, TextWriter output)
             {
                 var n = new JsonObject();
                 foreach (var (k, v) in created) n[k] = new JsonObject { ["authorizationId"] = v.Id, ["validTo"] = v.ValidTo };
-                if (toRevoke.Count > 0) n["daRevocare"] = new JsonArray(toRevoke.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+                if (toRevoke.Count > 0) n["toRevoke"] = new JsonArray(toRevoke.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
                 return n.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
             }
 
@@ -241,8 +241,8 @@ public sealed class Installer(string claudeDir, TextWriter output)
             var targets = new[] { Path.Combine(claudeDir, "pat-smistatore.txt"), Path.Combine(claudeDir, "pat-smistatore-lettura.txt"), infoPath };
             try
             {
-                WriteToken(targets[0] + ".nuovo", created["smistatore"].Value);
-                WriteToken(targets[1] + ".nuovo", created["solaLettura"].Value);
+                WriteToken(targets[0] + ".nuovo", created["dispatcher"].Value);
+                WriteToken(targets[1] + ".nuovo", created["readOnly"].Value);
                 File.WriteAllText(targets[2] + ".nuovo", Info(old), new UTF8Encoding(false));
                 Publish(targets);
             }
@@ -296,14 +296,14 @@ public sealed class Installer(string claudeDir, TextWriter output)
     private static PatConfig ReadPatConfig(string path)
     {
         JsonNode cfg;
-        try { cfg = JsonNode.Parse(File.ReadAllText(path))!; }
+        try { cfg = Core.Configuration.LegacyKeys.Current.ParseStored(File.ReadAllText(path))!; }
         catch (Exception e) { throw new InvalidDataException($"Config dei PAT illeggibile ({path}): {e.Message}"); }
-        var days = cfg["durataGiorni"] is JsonValue d && d.TryGetValue<int>(out var n) && n > 0 ? n
-            : throw new InvalidDataException($"Config dei PAT ({path}): durataGiorni manca o non e un numero maggiore di zero. Nessun login fatto.");
+        var days = cfg["durationDays"] is JsonValue d && d.TryGetValue<int>(out var n) && n > 0 ? n
+            : throw new InvalidDataException($"Config dei PAT ({path}): durationDays manca o non e un numero maggiore di zero. Nessun login fatto.");
         var tokens = new List<(string, string, IReadOnlyList<string>)>();
-        foreach (var k in new[] { "smistatore", "solaLettura" })
+        foreach (var k in new[] { "dispatcher", "readOnly" })
         {
-            var name = cfg[k]?["nome"]?.GetValue<string>();
+            var name = cfg[k]?["name"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(name)) throw new InvalidDataException($"Config dei PAT ({path}): manca il nome di '{k}'. Nessun login fatto.");
             var scope = (cfg[k]?["scope"] as JsonArray ?? []).Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToList();
             if (scope.Count == 0) throw new InvalidDataException($"Config dei PAT ({path}): mancano gli scope di '{k}'. Nessun login fatto.");

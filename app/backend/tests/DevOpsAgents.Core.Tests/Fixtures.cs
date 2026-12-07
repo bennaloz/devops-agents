@@ -99,7 +99,7 @@ internal sealed class CardBuilder(string stateKey)
     public CardBuilder From(string key) { _from = key; return this; }
     public CardBuilder PersonComment(string text = "Ecco la risposta") { _comments.Add(new Comment(_comments.Count + 1, "Anna", text, Fx.T0.AddMinutes(40))); return this; }
     public CardBuilder AgentComment(string text) { _comments.Add(new Comment(_comments.Count + 1, "Titolare", text, Fx.T0.AddMinutes(40))); return this; }
-    public CardBuilder Task(int id, string stateKey = "taskAttivo") { _tasks.Add(new WorkTask(id, $"task {id}", Fx.N(stateKey))); return this; }
+    public CardBuilder Task(int id, string stateKey = "taskActive") { _tasks.Add(new WorkTask(id, $"task {id}", Fx.N(stateKey))); return this; }
     public CardBuilder Predecessor(int id, string stateKey, int? prId = null, string? folder = null) { _preds.Add(new Predecessor(id, Fx.N(stateKey), null, prId, folder)); return this; }
     public CardBuilder Pr(string validation, string status = PrStatuses.Active, int? buildId = 7, string? head = "HEAD1") { _pr = new PullRequestInfo(5, status, validation, buildId, "https://log/7", head); return this; }
     public CardBuilder Run(string status, string? result, int runId = 70, int? afterRev = 10) { _run = new PipelineRun(status, result, "https://run/70"); Local.RunId = runId; Local.RunAfterRev = afterRev; return this; }

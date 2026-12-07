@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DevOpsAgents.Infrastructure.Configuration;
 using DevOpsAgents.Infrastructure.Setup;
 using Xunit;
 
@@ -66,7 +67,7 @@ public class InstallerTests
         Assert.Equal("acme", Installer.OrganizationName("https://dev.azure.com/acme/"));
     }
 
-    private const string PatConfig = """{ "durataGiorni": 90, "smistatore": { "nome": "S", "scope": ["vso.work_write"] }, "solaLettura": { "nome": "L", "scope": ["vso.code"] } }""";
+    private const string PatConfig = """{ "durationDays": 90, "dispatcher": { "name": "S", "scope": ["vso.work_write"] }, "readOnly": { "name": "L", "scope": ["vso.code"] } }""";
 
     [Fact]
     public async Task I_PAT_nascono_insieme_si_scrivono_e_i_vecchi_si_revocano_e_il_login_fatto_si_toglie()
@@ -75,6 +76,8 @@ public class InstallerTests
         var (i, claude, o) = Make();
         var cfg = Path.Combine(claude, "pat.json");
         File.WriteAllText(cfg, PatConfig);
+        // pat-info.json scritto prima della rinomina in inglese: si legge con la mappa dei nomi vecchi
+        SuiteConfig.LoadLegacyKeys(Tx.Root);
         File.WriteAllText(Path.Combine(claude, "pat-info.json"), """{ "smistatore": { "authorizationId": "vecchio-1" }, "daRevocare": ["vecchio-2"] }""");
         var n = 0;
         var h = new FakeHttp((r, body) => r.Method == HttpMethod.Post
@@ -90,8 +93,8 @@ public class InstallerTests
         Assert.Equal("pat-1", File.ReadAllText(Path.Combine(claude, "pat-smistatore.txt")));
         Assert.Equal("pat-2", File.ReadAllText(Path.Combine(claude, "pat-smistatore-lettura.txt")));
         var info = JsonNode.Parse(File.ReadAllText(Path.Combine(claude, "pat-info.json")))!;
-        Assert.Equal("nuovo-1", info["smistatore"]!["authorizationId"]!.GetValue<string>());
-        Assert.Null(info["daRevocare"]);
+        Assert.Equal("nuovo-1", info["dispatcher"]!["authorizationId"]!.GetValue<string>());
+        Assert.Null(info["toRevoke"]);
         Assert.Equal(2, h.Calls.Count(c => c.Method == "DELETE"));
         Assert.Contains("logout", az);
         Assert.All(h.Calls, c => Assert.StartsWith("https://vssps.dev.azure.com/acme/_apis/tokens/pats", c.Url));

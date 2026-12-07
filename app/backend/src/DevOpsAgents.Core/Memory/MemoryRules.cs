@@ -205,11 +205,11 @@ public static class MemoryRules
         {
             if (r is not JsonObject o) continue;
             string S(string k) => o[k] is JsonValue v ? (v.TryGetValue<string>(out var s) ? s : v.ToJsonString()) : "";
-            var kind = S("tipo"); var role = S("ruolo");
+            var kind = S("type"); var role = S("role");
             if (!LearningKinds.Contains(kind) || string.IsNullOrWhiteSpace(role)) continue;
             if (!DateTimeOffset.TryParse(S("data"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when)) continue;
             if (!int.TryParse(S("card").Trim(), out var card)) continue;
-            valid.Add((kind, role, when.UtcDateTime, card, S("lezione"), S("esito")));
+            valid.Add((kind, role, when.UtcDateTime, card, S("lesson"), S("outcome")));
         }
         var lastStop = new Dictionary<string, DateTime>();
         foreach (var v in valid.Where(v => StopKinds.Contains(v.Kind)))

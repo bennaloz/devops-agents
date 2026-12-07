@@ -100,7 +100,27 @@ public interface IWorkspace
 /// dallo smistatore; morta: il processo non c'e piu).
 /// </summary>
 public sealed record SessionResult(string? Outcome, string? Text, bool HitTokenLimit = false, DateTimeOffset? LimitResetsAt = null, QuotaInfo? Quota = null,
-    bool Failed = false, string? NoResultCause = null, IReadOnlyList<string>? Lessons = null);
+    bool Failed = false, string? NoResultCause = null, IReadOnlyList<string>? Lessons = null, SessionUsage? Usage = null);
+
+/// <summary>D62: i consumi di una sessione dall'evento result di claude: turni e token (entrata, uscita, cache letta e scritta).</summary>
+public sealed record SessionUsage(int Turns, long TokenIn, long TokenOut, long CacheReads, long CacheWrites)
+{
+    public static readonly SessionUsage None = new(0, 0, 0, 0, 0);
+}
+
+/// <summary>
+/// D62: una riga del registro delle sessioni (registro-sessioni.jsonl, New-LogLine di Sessioni.psm1): card, repo, ruolo, task, sessione, inizio e
+/// fine, consumi ed esito (l'ESITO della sessione, errore, limite, o la causa di una chiusura senza risultato).
+/// </summary>
+public sealed record SessionLogEntry(int Card, string? Repo, string Role, int? Task, string Session, bool IsResumed, DateTimeOffset? Start, DateTimeOffset End,
+    SessionUsage Usage, string Outcome, string? Model = null, string? Effort = null);
+
+/// <summary>D62: il registro delle sessioni: solo aggiunta, lo scrive lo smistatore; lo legge il riepilogo per card.</summary>
+public interface ISessionLog
+{
+    void Add(SessionLogEntry entry);
+    IReadOnlyList<System.Text.Json.Nodes.JsonNode?> Read();
+}
 
 /// <summary>
 /// D46: una riga del registro dell'apprendimento: un blocco o un bivio, un on-hold, una correzione (il mentore istruisce un ruolo), una lezione

@@ -70,7 +70,7 @@ public class SuiteUpdaterTests
     }
 
     private static readonly DateTimeOffset Now = new(2026, 11, 26, 10, 0, 0, TimeSpan.Zero);
-    private static string Outcome(JsonObject s) => s["ultimoEsito"]!["esito"]!.GetValue<string>();
+    private static string Outcome(JsonObject s) => s["lastOutcome"]!["outcome"]!.GetValue<string>();
 
     [Fact]
     public async Task Una_versione_nuova_si_prende_in_fast_forward_con_lo_smistatore_fermo_e_le_PR_in_arrivo()
@@ -82,14 +82,14 @@ public class SuiteUpdaterTests
         Assert.Equal("aggiornato", Outcome(s));
         Assert.Equal(tip, Git(w.Root, "rev-parse", "HEAD"));
         Assert.Equal(1, w.Exclusive);
-        Assert.Equal(tip[..7], s["installata"]!["hash"]!.GetValue<string>());
-        Assert.Null(s["disponibile"]);
-        Assert.False(s["riavvioNecessario"]!.GetValue<bool>());
+        Assert.Equal(tip[..7], s["installed"]!["hash"]!.GetValue<string>());
+        Assert.Null(s["available"]);
+        Assert.False(s["restartRequired"]!.GetValue<bool>());
         Assert.Contains(w.Notices, n => n.StartsWith("aggiornamenti: 🔄 <b>Suite aggiornata</b>") && n.Contains("PR 7: una novita"));
         Assert.Equal("aggiornato", Outcome(w.Updater().Status()));
         // un giro dopo, niente di nuovo: l'esito resta quello dell'aggiornamento
         var again = await w.Updater().RunAsync(Now.AddHours(1));
-        Assert.Equal(s["ultimoEsito"]!["quando"]!.GetValue<string>(), again["ultimoEsito"]!["quando"]!.GetValue<string>());
+        Assert.Equal(s["lastOutcome"]!["when"]!.GetValue<string>(), again["lastOutcome"]!["when"]!.GetValue<string>());
     }
 
     [Fact]
@@ -98,11 +98,11 @@ public class SuiteUpdaterTests
         if (OperatingSystem.IsWindows()) return;
         var w = Make();
         Directory.CreateDirectory(w.Data);
-        File.WriteAllText(Path.Combine(w.Data, "impostazioni.json"), """{ "aggiornamentoAutomatico": false }""");
+        File.WriteAllText(Path.Combine(w.Data, "impostazioni.json"), """{ "automaticUpdate": false }""");
         w.Push("a.txt", "x");
         var s = await w.Updater().RunAsync(Now);
         Assert.Equal("daAggiornare", Outcome(s));
-        Assert.Equal(7, s["prInArrivo"]![0]!["numero"]!.GetValue<int>());
+        Assert.Equal(7, s["incomingPr"]![0]!["numero"]!.GetValue<int>());
         var u = w.Updater();
         u.Request();
         Assert.Equal("aggiornato", Outcome(await u.RunAsync(Now.AddMinutes(1))));
@@ -118,11 +118,11 @@ public class SuiteUpdaterTests
         w.Push("a.txt", "x");
         w.Busy = new(2, 0);
         var s = await w.Updater().RunAsync(Now);
-        Assert.Equal((UpdateRules.WaitingForSessions, 2), (Outcome(s), s["ultimoEsito"]!["sessioni"]!.GetValue<int>()));
+        Assert.Equal((UpdateRules.WaitingForSessions, 2), (Outcome(s), s["lastOutcome"]!["sessioni"]!.GetValue<int>()));
         Assert.Equal(before, Git(w.Root, "rev-parse", "HEAD"));
         var later = await w.Updater().RunAsync(Now.AddHours(7));
-        Assert.True(later["ultimoEsito"]!["oltreSoglia"]!.GetValue<bool>());
-        Assert.Equal(Now.ToString("o"), later["ultimoEsito"]!["da"]!.GetValue<string>());
+        Assert.True(later["lastOutcome"]!["beyondThreshold"]!.GetValue<bool>());
+        Assert.Equal(Now.ToString("o"), later["lastOutcome"]!["from"]!.GetValue<string>());
         await w.Updater().RunAsync(Now.AddHours(8));
         Assert.Single(w.Notices, n => n.Contains("in attesa"));
     }
@@ -135,10 +135,10 @@ public class SuiteUpdaterTests
         w.Push("a.txt", "x");
         var limiti = Path.Combine(w.Root, "config", "limiti.json");
         var o = JsonNode.Parse(File.ReadAllText(limiti))!.AsObject();
-        o["sessioniAttive"] = 5;
+        o["activeSessions"] = 5;
         File.WriteAllText(limiti, o.ToJsonString());
         Assert.Equal("aggiornato", Outcome(await w.Updater().RunAsync(Now)));
-        Assert.Equal(5, JsonNode.Parse(File.ReadAllText(Path.Combine(w.Data, "impostazioni.json")))!["limiti"]!["sessioniAttive"]!.GetValue<int>());
+        Assert.Equal(5, JsonNode.Parse(File.ReadAllText(Path.Combine(w.Data, "impostazioni.json")))!["limits"]!["activeSessions"]!.GetValue<int>());
         Assert.Equal("", Git(w.Root, "status", "--porcelain"));
         Assert.Equal(5, Configuration.SuiteConfig.Load(w.Root, Path.Combine(w.Data, "impostazioni.json")).Limits.ActiveSessions);
 
@@ -146,7 +146,7 @@ public class SuiteUpdaterTests
         File.WriteAllText(Path.Combine(w.Root, "mio.txt"), "mio");
         var s = await w.Updater().RunAsync(Now.AddHours(1));
         Assert.Equal("modificheLocali", Outcome(s));
-        Assert.Equal("mio.txt", s["ultimoEsito"]!["file"]![0]!.GetValue<string>());
+        Assert.Equal("mio.txt", s["lastOutcome"]!["file"]![0]!.GetValue<string>());
     }
 
     [Fact]
@@ -158,9 +158,9 @@ public class SuiteUpdaterTests
         var bad = w.Push("config/limiti.json", "{ rotto");
         var s = await w.Updater().RunAsync(Now);
         Assert.Equal("fallitoTornatoIndietro", Outcome(s));
-        Assert.Contains("la configurazione della versione nuova non si legge", s["ultimoEsito"]!["errore"]!.GetValue<string>());
+        Assert.Contains("la configurazione della versione nuova non si legge", s["lastOutcome"]!["error"]!.GetValue<string>());
         Assert.Equal(before, Git(w.Root, "rev-parse", "HEAD"));
-        Assert.Equal(bad, s["scartato"]!.GetValue<string>());
+        Assert.Equal(bad, s["discarded"]!.GetValue<string>());
         Assert.Contains(w.Notices, n => n.Contains("fallito, tornato alla versione di prima"));
         Assert.Equal("fallitoTornatoIndietro", Outcome(await w.Updater().RunAsync(Now.AddHours(1))));
         Assert.Equal(before, Git(w.Root, "rev-parse", "HEAD"));
@@ -177,7 +177,7 @@ public class SuiteUpdaterTests
         w.Push("config/requisiti.json", """{ "dotnet": "99.0" }""");
         var s = await w.Updater().RunAsync(Now);
         Assert.Equal("requisitiMancanti", Outcome(s));
-        Assert.Equal(("dotnet", "99.0"), (s["ultimoEsito"]!["elenco"]![0]!["nome"]!.GetValue<string>(), s["ultimoEsito"]!["elenco"]![0]!["richiesta"]!.GetValue<string>()));
+        Assert.Equal(("dotnet", "99.0"), (s["lastOutcome"]!["list"]![0]!["name"]!.GetValue<string>(), s["lastOutcome"]!["list"]![0]!["request"]!.GetValue<string>()));
     }
 
     [Fact]

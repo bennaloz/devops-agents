@@ -5,23 +5,23 @@ namespace DevOpsAgents.Core.Configuration;
 /// </summary>
 public static class StateKeys
 {
-    public const string Draft = "bozza";
-    public const string New = "nuova";
-    public const string NeedsClarification = "daChiarire";
-    public const string Ready = "pronto";
-    public const string InDevelopment = "inSviluppo";
-    public const string InReview = "inRevisione";
-    public const string DeployingToTest = "inDeployTest";
-    public const string AutomatedTest = "inCollaudo";
-    public const string HumanTest = "inProvaUmana";
-    public const string ReadyToMerge = "daUnire";
-    public const string InFeatureBranch = "inFeature";
+    public const string Draft = "draft";
+    public const string New = "new";
+    public const string NeedsClarification = "needsClarification";
+    public const string Ready = "readyToDevelop";
+    public const string InDevelopment = "inDevelopment";
+    public const string InReview = "inReview";
+    public const string DeployingToTest = "deployingToTest";
+    public const string AutomatedTest = "automatedTest";
+    public const string HumanTest = "humanTest";
+    public const string ReadyToMerge = "readyToMerge";
+    public const string InFeatureBranch = "inFeatureBranch";
     /// <summary>D61: la PR e unita in develop e la card aspetta un deploy di develop in Test che la contenga.</summary>
-    public const string ReadyToDeployTest = "daDeployTest";
-    public const string ReadyToRelease = "daRilasciare";
-    public const string Releasing = "inRilascio";
-    public const string Closed = "chiusa";
-    public const string Removed = "rimossa";
+    public const string ReadyToDeployTest = "readyToDeployTest";
+    public const string ReadyToRelease = "readyToRelease";
+    public const string Releasing = "releasing";
+    public const string Closed = "closed";
+    public const string Removed = "removed";
 
     public static readonly string[] InTest = [DeployingToTest, AutomatedTest, HumanTest];
     /// <summary>Gli stati in cui la card ha un ramo e (di solito) un worktree.</summary>
@@ -51,17 +51,17 @@ public sealed class StateNames
         return null;
     }
 
-    public string AgentsTag => this["tagAgenti"];
-    public string OnHoldTag => this["tagAttesa"];
-    public string? NoTestTag => Get("tagSenzaTest");
-    public string? HumanTestTag => Get("tagProvaUmana");
+    public string AgentsTag => this["tagAgents"];
+    public string OnHoldTag => this["tagOnHold"];
+    public string? NoTestTag => Get("tagNoTestDeploy");
+    public string? HumanTestTag => Get("tagHumanTest");
     /// <summary>D60: il tag della pausa, su una Feature o su una card sola.</summary>
-    public string? PausedTag => Get("tagPausa");
+    public string? PausedTag => Get("tagPaused");
     /// <summary>D52: la card di chiusura, la Feature di correzione (ramo bugfix/), la Bug che allinea il ramo della funzionalita a develop.</summary>
-    public string? ClosingTag => Get("tagChiusura");
-    public string? BugFeatureTag => Get("tagBugFeature");
-    public string? AlignTag => Get("tagAllinea");
-    public IEnumerable<string> ClosedTaskStates => new[] { Get("taskChiuso"), Get("taskRimosso") }.Where(s => s is not null)!;
+    public string? ClosingTag => Get("tagClosing");
+    public string? BugFeatureTag => Get("tagBug");
+    public string? AlignTag => Get("tagAlignDevelop");
+    public IEnumerable<string> ClosedTaskStates => new[] { Get("taskClosed"), Get("taskRemoved") }.Where(s => s is not null)!;
 }
 
 /// <summary>config/limiti.json.</summary>

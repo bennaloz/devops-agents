@@ -33,8 +33,8 @@ public static class UpdateRules
 {
     public static readonly string[] Channels = ["main", "develop"];
 
-    /// <summary>I file di config che una persona puo aver cambiato a mano e che l'aggiornamento sa migrare in impostazioni.json: file -> sezione.</summary>
-    public static readonly IReadOnlyDictionary<string, string> MigratableFiles = new Dictionary<string, string> { ["config/limiti.json"] = "limiti", ["config/supervisore.json"] = "supervisore" };
+    /// <summary>I file di config che una persona puo aver cambiato a mano e che l'aggiornamento sa migrare in impostazioni.json: file -> sezione (limits, supervisore: Impostazioni.psm1).</summary>
+    public static readonly IReadOnlyDictionary<string, string> MigratableFiles = new Dictionary<string, string> { ["config/limiti.json"] = "limits", ["config/supervisore.json"] = "supervisore" };
 
     /// <summary>L'unico esito che tiene viva una richiesta "aggiorna adesso": l'attesa delle sessioni.</summary>
     public const string WaitingForSessions = "inAttesaSessioni";

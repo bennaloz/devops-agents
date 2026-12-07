@@ -234,7 +234,7 @@ public sealed class CardTools(
         if (string.IsNullOrWhiteSpace(text)) throw new CardToolException("manca il testo dei task");
         var items = ParseTasks(text);
         // aggiungere task e permesso, un doppione no: il confronto e sul titolo; un task rimosso non conta
-        var removed = names.Get("taskRimosso");
+        var removed = names.Get("taskRemoved");
         var existing = (await board.GetTaskDetailsAsync(Id, ct)).Where(t => !string.Equals(t.State, removed, StringComparison.OrdinalIgnoreCase)).ToList();
         var problems = items.Select(v => existing.FirstOrDefault(e => TaskKey(e.Title) == TaskKey(v.Title)) is { } e ? $"'{v.Title}' esiste gia come #{e.Id}" : null)
             .Where(x => x is not null).Cast<string>()
@@ -262,9 +262,9 @@ public sealed class CardTools(
         var id = session.TaskId.Value;
         if (requested is { } r && r != id) throw new CardToolException($"il task {r} non e quello di questa sessione ({id}): si chiude solo il proprio");
         var t = (await board.GetTaskDetailsAsync(Id, ct)).FirstOrDefault(x => x.Id == id) ?? throw new CardToolException($"il task {id} non e figlio della card {Id}");
-        if (string.Equals(t.State, names.Get("taskChiuso"), StringComparison.OrdinalIgnoreCase)) return $"Il task {id} era gia chiuso.";
-        if (string.Equals(t.State, names.Get("taskRimosso"), StringComparison.OrdinalIgnoreCase)) throw new CardToolException($"il task {id} e rimosso: non si chiude");
-        await board.SetTaskStateAsync(id, names["taskChiuso"], ct);
+        if (string.Equals(t.State, names.Get("taskClosed"), StringComparison.OrdinalIgnoreCase)) return $"Il task {id} era gia chiuso.";
+        if (string.Equals(t.State, names.Get("taskRemoved"), StringComparison.OrdinalIgnoreCase)) throw new CardToolException($"il task {id} e rimosso: non si chiude");
+        await board.SetTaskStateAsync(id, names["taskClosed"], ct);
         return $"Task {id} chiuso.";
     }
 

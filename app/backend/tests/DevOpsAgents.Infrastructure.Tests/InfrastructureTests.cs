@@ -63,8 +63,8 @@ public class SuiteConfigTests
     }
 
     [Theory]
-    [InlineData("\"sorgente\": \"github\"", "repoGithub")]
-    [InlineData("\"sorgente\": \"gitlab\"", "ado o github")]
+    [InlineData("\"source\": \"github\"", "githubRepo")]
+    [InlineData("\"source\": \"gitlab\"", "ado o github")]
     public void Una_sorgente_sbagliata_in_mappa_si_ferma_con_un_errore_che_lo_dice(string field, string message)
     {
         var root = Directory.CreateTempSubdirectory("cfg").FullName;
@@ -437,7 +437,7 @@ public class LocalTests
         var rows = l.Read();
         var row = Assert.Single(rows)!;
         Assert.Equal(("2026-11-26T09:00:00.0000000Z", 42, "lezioneApplicata", "dev-003", "finito"),
-            (row["data"]!.GetValue<string>(), row["card"]!.GetValue<int>(), row["tipo"]!.GetValue<string>(), row["lezione"]!.GetValue<string>(), row["esito"]!.GetValue<string>()));
+            (row["data"]!.GetValue<string>(), row["card"]!.GetValue<int>(), row["type"]!.GetValue<string>(), row["lesson"]!.GetValue<string>(), row["outcome"]!.GetValue<string>()));
     }
 
     [Fact]
@@ -480,14 +480,17 @@ public class LocalTests
     [Fact]
     public async Task Impostazioni_e_quota_si_salvano_nel_formato_della_versione_PowerShell()
     {
+        // un file scritto prima della rinomina in inglese si legge con la mappa dei nomi vecchi e migra al primo salvataggio
+        SuiteConfig.LoadLegacyKeys(Tx.Root);
         var dir = Directory.CreateTempSubdirectory("dati").FullName;
-        File.WriteAllText(Path.Combine(dir, "impostazioni.json"), """{ "canale": "main", "pausaSistema": false }""");
+        File.WriteAllText(Path.Combine(dir, "impostazioni.json"), """{ "canale": "main", "pausaSistema": true }""");
         var s = new JsonSettingsStore(Path.Combine(dir, "impostazioni.json"));
-        Assert.False((await s.LoadAsync()).Paused);
-        await s.SaveAsync(new SystemSettings(true));
-        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "impostazioni.json")))!;
-        Assert.True(json["pausaSistema"]!.GetValue<bool>());
-        Assert.Equal("main", json["canale"]!.GetValue<string>());
+        Assert.True((await s.LoadAsync()).Paused);
+        await s.SaveAsync(new SystemSettings(false));
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "impostazioni.json")))!.AsObject();
+        Assert.False(json["systemPause"]!.GetValue<bool>());
+        Assert.Equal("main", json["channel"]!.GetValue<string>());
+        Assert.False(json.ContainsKey("pausaSistema"));
 
         var q = new JsonQuotaStore(dir);
         Assert.Null(await q.LoadAsync());
@@ -499,6 +502,11 @@ public class LocalTests
         File.WriteAllText(Path.Combine(dir, "soglia-quota.json"), """{ "soglia": 0.9, "ignoraRiserva": true, "fino": "2026-11-30T00:00:00Z", "soglia5Ore": 0.8, "fino5Ore": "2026-11-27T10:00:00Z" }""");
         var o = (await q.LoadOverridesAsync())!;
         Assert.Equal((0.9, true, 0.8), (o.WeeklyThreshold!.Value, o.IgnoreWeeklyReserve, o.FiveHourThreshold!.Value));
+        // si scrive con i nomi della versione PowerShell (Decisioni.psm1): threshold, ignoreReserve, fino, fiveHourThreshold, untilFiveHours
+        await q.SaveOverridesAsync(o);
+        var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "soglia-quota.json")))!.AsObject();
+        Assert.Equal(["threshold", "ignoreReserve", "fino", "fiveHourThreshold", "untilFiveHours"], saved.Select(kv => kv.Key));
+        Assert.Equal("pauseUntil", JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "quota.json")))!.AsObject().First().Key);
     }
 
     [Fact]
@@ -983,5 +991,36 @@ public class ScopeInfrastructureTests
         Assert.Contains("old.cs", files);
         Assert.Equal(2, h.Calls.Count);
         Assert.StartsWith("https://api.github.com/repos/acme/web/pulls/7/files?per_page=100&page=", h.Calls[0].Url);
+    }
+}
+
+/// <summary>D62: il registro delle sessioni con le chiavi della versione PowerShell, e i consumi letti dall'evento result.</summary>
+public class SessionLogTests
+{
+    [Fact]
+    public void Una_riga_per_sessione_con_le_chiavi_del_PowerShell_e_le_righe_vecchie_si_leggono_con_i_nomi_nuovi()
+    {
+        SuiteConfig.LoadLegacyKeys(Tx.Root);
+        var dir = Directory.CreateTempSubdirectory("dati").FullName;
+        var l = new JsonlSessionLog(dir);
+        var t0 = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        l.Add(new SessionLogEntry(42, "Acme.AI", "dev", 7, "s1", false, t0, t0.AddMinutes(12), new SessionUsage(3, 100, 20, 300, 40), "fatto"));
+        var raw = JsonNode.Parse(File.ReadLines(l.Path).Single())!.AsObject();
+        Assert.Equal(["card", "repo", "role", "task", "model", "effort", "session", "isResumed", "start", "end", "turns", "outcome", "tokenIn", "tokenOut", "cacheReads", "cacheWrites"],
+            raw.Select(kv => kv.Key));
+        // una riga scritta prima della rinomina (registro-sessioni.jsonl di sempre)
+        File.AppendAllText(l.Path, """{"card":43,"ruolo":"reviewer","esito":"superata","inizio":"2026-12-01T10:00:00Z","fine":"2026-12-01T10:05:00Z","tokenIn":5,"cacheLetti":6}""" + "\nrotta\n");
+        var rows = l.Read();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(("reviewer", "superata", 6L), (rows[1]!["role"]!.GetValue<string>(), rows[1]!["outcome"]!.GetValue<string>(), rows[1]!["cacheReads"]!.GetValue<long>()));
+        Assert.Equal(11L, DevOpsAgents.Core.Summary.WorkSummary.Cards(rows, []).Single(c => c.Card == 43).Token);
+    }
+
+    [Fact]
+    public void I_consumi_vengono_da_num_turns_e_usage_dell_evento_result()
+    {
+        var r = JsonNode.Parse("""{ "type": "result", "num_turns": 7, "usage": { "input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40 } }""");
+        Assert.Equal(new SessionUsage(7, 10, 20, 30, 40), ClaudeSessionRunner.UsageOf(r));
+        Assert.Equal(SessionUsage.None, ClaudeSessionRunner.UsageOf(null));
     }
 }
