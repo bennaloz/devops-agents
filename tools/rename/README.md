@@ -38,7 +38,11 @@ loro test (`tools/rename/*`, `tests/Rename.Tests.ps1`) non si rinominano: conten
   sono un problema.
 - `key`: chiavi di hashtable e accessi a membro (`$x.nome`, `$x['nome']`). Sono anche i dati salvati: si rinominano con il
   passo 5 (lettura doppia e migrazione).
-- `js`: identificatori dei file JavaScript di `src/ufficio`; i testi a schermo non si toccano.
+- `js`: identificatori dei file JavaScript di `src/ufficio`; i testi a schermo non si toccano. Il JavaScript distingue le
+  maiuscole: una costante (`CIELO`) e una funzione (`cielo`) che finiscono sullo stesso nome si sovrascrivono senza errore
+  di sintassi, quindi le costanti restano maiuscole (`SKY_COLORS`). I metodi del browser (`toLocaleTimeString`,
+  `matchMedia`, `isFinite`) non si traducono: il generatore li spezza in parole e li tradurrebbe. Entrambe le regole stanno
+  in `overrides.csv`. Dopo un rename del JavaScript la prova vera e' la pagina: stesse immagini, testi e schede prima e dopo.
 - `json-key`: chiavi dei file `config/*.json`.
 - `string`: una stringa che coincide con un nome. Si rinomina solo se il dizionario la elenca, file per file. `Flags` dice
   su che base (`basis:name` = nome di funzione o di parametro; `accessor`, `structural`, `property` = chiave di dati;

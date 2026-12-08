@@ -12,13 +12,13 @@
   // tre file di banchi; si siede sul lato sotto il banco, guardando il banco (di schiena). Sotto ogni fila corre il suo corridoio, e a
   // sinistra un corridoio verticale li unisce tutti alla porta.
   var FILE = [{ y: 58 }, { y: 104 }, { y: 150 }];
-  var PER_ROW = 11, X0 = 44, step = 24, BENCH_HEIGHT = 9;
-  OS.slots = FILE.length * PER_ROW;
+  var PER_ROW = 11, X0 = 44, SEAT_SPACING = 24, BENCH_HEIGHT = 9;
+  OS.SEATS = FILE.length * PER_ROW;
   OS.door = { x: 0, y: 128, w: 8, h: 18 };
   OS.entrance = { x: 14, y: 137 };
   OS.seat = function (i) {
     var f = Math.floor(i / PER_ROW), k = i % PER_ROW, b = FILE[f];
-    return { x: X0 + k * step, y: b.y + BENCH_HEIGHT + 17, corridor: b.y + BENCH_HEIGHT + 27, lineup: f };
+    return { x: X0 + k * SEAT_SPACING, y: b.y + BENCH_HEIGHT + 17, corridor: b.y + BENCH_HEIGHT + 27, lineup: f };
   };
   function path(da, a) {
     // dalla porta: su per il corridoio di sinistra fino al corridoio della fila, lungo il corridoio, poi su al banco
@@ -47,7 +47,7 @@
       if (present[key]) return;
       var sv = G.saved && G.saved.osPeople ? G.saved.osPeople.filter(function (x) { return x.key === key; })[0] : null;
       var seat = sv && !busy[sv.seat] ? sv.seat : -1;
-      for (var i = 0; seat < 0 && i < OS.slots; i++) if (!busy[i]) seat = i;
+      for (var i = 0; seat < 0 && i < OS.SEATS; i++) if (!busy[i]) seat = i;
       if (seat < 0) return;   // oltre i posti dell'open space: si contano, non si disegnano
       busy[seat] = true;
       var p = OS.seat(seat), immediately = G.reduced || first || !!sv;
@@ -84,7 +84,7 @@
 
   // ---- il disegno ---------------------------------------------------------------------------------------------------------------------
   // lo stesso paesaggio dell'ufficio, visto da tre finestre: le montagne proseguono (scosta) e gli alberi non si ripetono
-  var windows = [{ x: 40, y: 8, w: 56, h: 30, shift: 0.15, trees: ['abete'] }, { x: 132, y: 8, w: 56, h: 30, shift: 0.45, trees: [] },
+  var WINDOWS = [{ x: 40, y: 8, w: 56, h: 30, shift: 0.15, trees: ['abete'] }, { x: 132, y: 8, w: 56, h: 30, shift: 0.45, trees: [] },
     { x: 224, y: 8, w: 56, h: 30, shift: 0.75, trees: ['betulla'] }];
   var background = null;
   function createBackground() {
@@ -95,7 +95,7 @@
     for (var y2 = 48; y2 < M.H; y2 += 16) R(c, 0, y2, M.W, 1, '#6c7a90');
     // muro in alto con le finestre, a sinistra, in basso
     R(c, 0, 0, M.W, 46, '#e4e8ee'); R(c, 0, 46, M.W, 4, '#9aa6b8'); R(c, 0, 50, M.W, 1, '#7a869a');
-    windows.forEach(function (f) {
+    WINDOWS.forEach(function (f) {
       R(c, f.x - 2, f.y - 2, f.w + 4, f.h + 4, '#5a6478'); c.clearRect(f.x, f.y, f.w, f.h);
       R(c, f.x + f.w / 2 - 1, f.y, 2, f.h, '#5a6478'); R(c, f.x, f.y + 13, f.w, 2, '#5a6478'); R(c, f.x - 3, f.y + f.h + 2, f.w + 6, 2, '#9aa6b8');
     });
@@ -107,10 +107,10 @@
     R(c, P.x + 8, P.y + 3, 9, 12, '#5a5048');
     // i banchi bianchi lunghi, con le sedie
     FILE.forEach(function (b) {
-      var x0 = X0 - 14, w = PER_ROW * step + 4;
+      var x0 = X0 - 14, w = PER_ROW * SEAT_SPACING + 4;
       R(c, x0, b.y, w, BENCH_HEIGHT, '#f1f2f4'); R(c, x0, b.y, w, 1, '#ffffff'); R(c, x0, b.y + BENCH_HEIGHT, w, 3, '#b8bfca');
       R(c, x0 + 2, b.y + BENCH_HEIGHT + 3, 2, 3, '#8a93a3'); R(c, x0 + w - 4, b.y + BENCH_HEIGHT + 3, 2, 3, '#8a93a3');
-      for (var k = 0; k < PER_ROW; k++) { var sx = X0 + k * step; R(c, sx - 5, b.y + BENCH_HEIGHT + 10, 10, 5, '#3f4a63'); R(c, sx - 5, b.y + BENCH_HEIGHT + 15, 10, 4, '#4c5877'); }
+      for (var k = 0; k < PER_ROW; k++) { var sx = X0 + k * SEAT_SPACING; R(c, sx - 5, b.y + BENCH_HEIGHT + 10, 10, 5, '#3f4a63'); R(c, sx - 5, b.y + BENCH_HEIGHT + 15, 10, 4, '#4c5877'); }
     });
     return cv;
   }
@@ -124,14 +124,14 @@
     var data = G.time, time = data.getHours() + data.getMinutes() / 60, t = G.t;
     if (!background) background = createBackground();
     c.clearRect(0, 0, M.W, M.H);
-    windows.forEach(function (f) { U.sky(c, time, t + f.x, f, G.model ? G.model.calendar : null); });
+    WINDOWS.forEach(function (f) { U.sky(c, time, t + f.x, f, G.model ? G.model.calendar : null); });
     c.drawImage(background, 0, 0);
     U.text(c, 'OPEN SPACE', 160 - Math.round(U.textWidth('OPEN SPACE') / 2), 41, '#5a6478');
     floorplan(c, 296, 182, t); floorplan(c, 296, 56, t); floorplan(c, 14, 182, t);
     // i portatili sui banchi: accesi dove qualcuno siede
     var seated = {};
     (G.osPeople || []).forEach(function (e) { if (e.sitting) seated[e.seat] = true; });
-    for (var i = 0; i < OS.slots; i++) {
+    for (var i = 0; i < OS.SEATS; i++) {
       var p = OS.seat(i), by = FILE[p.lineup].y;
       R(c, p.x - 5, by + 2, 10, 2, '#9aa0ab'); R(c, p.x - 4, by - 4, 8, 6, '#2f3140');
       R(c, p.x - 3, by - 3, 6, 4, seated[i] ? (Math.floor(t * 3 + i) % 4 ? '#4df0a0' : '#35c98a') : '#10131f');

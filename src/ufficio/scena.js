@@ -11,25 +11,25 @@
   function seed(n) { var s = n; return function () { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
 
   // ---- il cielo dalla finestra, secondo l'ora vera del giorno ---------------------------------------------------------------
-  var sky = [[0, '#0a1030', '#18204a'], [5, '#141c46', '#3a3f7a'], [6.5, '#f08a5d', '#f9c784'], [8, '#6cb4ee', '#bfe4f7'], [12, '#4aa3e8', '#a9dcf5'],
+  var SKY_COLORS = [[0, '#0a1030', '#18204a'], [5, '#141c46', '#3a3f7a'], [6.5, '#f08a5d', '#f9c784'], [8, '#6cb4ee', '#bfe4f7'], [12, '#4aa3e8', '#a9dcf5'],
     [17, '#5aa8e6', '#f7d9a0'], [19, '#e76f51', '#f4a261'], [20.5, '#2a2a5e', '#50407a'], [22, '#0a1030', '#18204a'], [24, '#0a1030', '#18204a']];
   function skyColors(time) {
-    for (var i = 1; i < sky.length; i++) {
-      if (time <= sky[i][0]) {
-        var a = sky[i - 1], b = sky[i], k = (time - a[0]) / (b[0] - a[0]);
+    for (var i = 1; i < SKY_COLORS.length; i++) {
+      if (time <= SKY_COLORS[i][0]) {
+        var a = SKY_COLORS[i - 1], b = SKY_COLORS[i], k = (time - a[0]) / (b[0] - a[0]);
         return [mix(a[1], b[1], k), mix(a[2], b[2], k)];
       }
     }
-    return [sky[0][1], sky[0][2]];
+    return [SKY_COLORS[0][1], SKY_COLORS[0][2]];
   }
   var FIN = { x: 10, y: 8, w: 64, h: 34 };
-  var rs = seed(7), stars = [];
-  for (var starIndex = 0; starIndex < 14; starIndex++) stars.push({ x: 2 + Math.floor(rs() * (FIN.w - 4)), y: 2 + Math.floor(rs() * (FIN.h - 12)), f: rs() * 6 });
+  var rs = seed(7), STARS = [];
+  for (var starIndex = 0; starIndex < 14; starIndex++) STARS.push({ x: 2 + Math.floor(rs() * (FIN.w - 4)), y: 2 + Math.floor(rs() * (FIN.h - 12)), f: rs() * 6 });
 
   // ---- il meteo: inventato, ma secondo la stagione ----------------------------------------------------------------------------
   // Non e un dato (il tempo vero fuori non lo sappiamo): si sceglie a caso, con le probabilita della stagione, e resta uguale per
   // quattro ore, cosi non cambia a ogni ricarico della pagina e le finestre dell'ufficio e dell'open space mostrano lo stesso tempo.
-  var weather = {
+  var WEATHER_ODDS = {
     inverno: [['sereno', 0.35], ['nuvoloso', 0.3], ['neve', 0.35]],
     primavera: [['sereno', 0.4], ['nuvoloso', 0.3], ['pioggia', 0.3]],
     estate: [['sereno', 0.65], ['nuvoloso', 0.2], ['temporale', 0.15]],
@@ -37,14 +37,14 @@
   };
   function weather(cal, time) {
     if (cal && cal.weather) return cal.weather;
-    var tab = weather[cal && cal.season] || weather.estate;
+    var tab = WEATHER_ODDS[cal && cal.season] || WEATHER_ODDS.estate;
     var day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
     var r = seed(day * 7 + Math.floor(time / 4) + 1); r(); r();
     var x = r(), acc = 0;
     for (var i = 0; i < tab.length; i++) { acc += tab[i][1]; if (x < acc) return tab[i][0]; }
     return tab[0][0];
   }
-  var covered = { sereno: 0, nuvoloso: 0.25, nebbia: 0.35, neve: 0.45, pioggia: 0.5, temporale: 0.65 };
+  var COVERAGE = { sereno: 0, nuvoloso: 0.25, nebbia: 0.35, neve: 0.45, pioggia: 0.5, temporale: 0.65 };
   var CLOUD_COUNT = { sereno: 2, nuvoloso: 5, nebbia: 3, neve: 6, pioggia: 6, temporale: 7 };
 
   // Le nuvole: ognuna passa a una sua velocita; a ogni passaggio cambia quota, grandezza e forma, cosi non sembrano mai le stesse.
@@ -68,13 +68,13 @@
   // F: il rettangolo della finestra (quella dell'ufficio se manca); cal: il calendario del modello, per il paesaggio e il meteo
   function sky(c, time, t, F, cal) {
     F = F || FIN;
-    var timing = weather(cal, time), covered = covered[timing] || 0;
+    var timing = weather(cal, time), covered = COVERAGE[timing] || 0;
     var tint = skyColors(time);
     if (covered > 0) tint = [mixRgb(tint[0], 'rgb(120,128,140)', covered), mixRgb(tint[1], 'rgb(150,156,166)', covered)];
     var band = F.h / 6;
     for (var i = 0; i < 6; i++) R(c, F.x, F.y + i * band, F.w, Math.ceil(band), mixRgb(tint[0], tint[1], i / 5));
     var day = time >= 6.5 && time <= 19.5, night = time < 5.5 || time > 20.5, seesSelf = covered < 0.4;
-    if (night && seesSelf) stars.forEach(function (s) { if (Math.floor(t * 1.5 + s.f) % 3) R(c, F.x + s.x, F.y + s.y, 1, 1, '#ffffff'); });
+    if (night && seesSelf) STARS.forEach(function (s) { if (Math.floor(t * 1.5 + s.f) % 3) R(c, F.x + s.x, F.y + s.y, 1, 1, '#ffffff'); });
     var arc = function (da, a) { var k = ((time - da + 24) % 24) / a; return { x: F.x + 6 + k * (F.w - 12), y: F.y + F.h - 6 - Math.sin(k * Math.PI) * (F.h - 14) }; };
     if (seesSelf) {
       if (day) { var p = arc(6.5, 13); R(c, p.x - 3, p.y - 3, 7, 7, '#ffe27a'); R(c, p.x - 4, p.y - 1, 9, 3, '#ffe27a'); R(c, p.x - 1, p.y - 4, 3, 9, '#ffe27a'); }
@@ -101,23 +101,23 @@
   // ---- il paesaggio fuori dalle finestre: montagne in lontananza, un abete e una betulla, che cambiano con la stagione ----------
   // cal: il calendario del modello (stagione, festa); senza, la stagione resta l'estate (niente neve e niente foglie che cadono).
   // neve: la quota, in frazione del picco piu alto della catena, sopra cui c'e neve (oltre 1: niente neve)
-  var seasons = {
+  var SEASONS = {
     inverno: { neve: 0.3, lawn: '#eef3f7', lawn2: '#d8e2ea', leaves: null, density: 0 },
     primavera: { neve: 0.68, lawn: '#7cc46a', lawn2: '#68b058', leaves: ['#a6e07a', '#c4ef94'], density: 0.45 },
     estate: { neve: 2, lawn: '#5aa84a', lawn2: '#4a9440', leaves: ['#4f9e3a', '#6cbf4c'], density: 0.95 },
     autunno: { neve: 0.86, lawn: '#a8a050', lawn2: '#94883e', leaves: ['#e8b02a', '#d9822b', '#c0582a'], density: 0.8 }
   };
   // due catene: quella lontana, piu chiara, e quella vicina; x in frazione della finestra, a altezza in pixel, p pendenza
-  var chains = [
+  var CHAINS = [
     { tint: '#a3b0ca', peaks: [{ x: 0.12, a: 15, p: 0.9 }, { x: 0.5, a: 18, p: 0.8 }, { x: 0.86, a: 14, p: 0.9 }] },
     { tint: '#76869f', peaks: [{ x: 0.3, a: 12, p: 1.1 }, { x: 0.7, a: 10, p: 1.2 }, { x: 1.02, a: 11, p: 1 }] }
   ];
   function landscape(c, F, cal, time, t, timing) {
-    var st = seasons[cal && cal.season] || seasons.estate, inverno = st === seasons.inverno;
+    var st = SEASONS[cal && cal.season] || SEASONS.estate, inverno = st === SEASONS.inverno;
     var night = Math.min(1, dark(time) / 0.34) * 0.6, darken = function (h) { return night > 0 ? mix(h, '#141a36', night) : h; };
     var base = F.y + F.h - 3;
     c.save(); c.beginPath(); c.rect(F.x, F.y, F.w, F.h); c.clip();
-    chains.forEach(function (ca) {
+    CHAINS.forEach(function (ca) {
       for (var x = 0; x < F.w; x++) {
         var h = 0;
         ca.peaks.forEach(function (p) { h = Math.max(h, p.a - Math.abs(((x / F.w + (F.shift || 0)) % 1) * F.w - p.x * F.w) * p.p); });
@@ -142,7 +142,7 @@
       var gx = r() * (F.w + 8), gy = (r() * F.h + t * (38 + r() * 10)) % (F.h + 4);
       R(c, F.x + Math.round(gx - gy * 0.15), F.y + Math.round(gy) - 3, 1, 3, darken('#a9c4e8'));
     }
-    if (st === seasons.autunno) for (var j = 0; j < 3; j++) {
+    if (st === SEASONS.autunno) for (var j = 0; j < 3; j++) {
       var lx = F.w * 0.27 - 6 + r() * 14 + Math.sin(t * 1.3 + j) * 3 + ((t * 2 + j * 5) % 12), ly = (F.h - 22 + (t * 4 + j * 7) % 22);
       R(c, F.x + Math.round(lx), F.y + Math.round(ly), 2, 1, st.leaves[j % st.leaves.length]);
     }
@@ -215,15 +215,15 @@
   // davanzale e due uova grandi incartate; estate: il ventilatore sulla scrivania di Titolare. Restituisce true se l'alberello prende il posto della pianta.
   function decorations(c, cal, t) {
     var holiday = cal && cal.holiday, season = cal && cal.season;
-    var lights = ['#ff4d4d', '#ffd166', '#4dc3ff', '#7cff8a'];
+    var LIGHTS = ['#ff4d4d', '#ffd166', '#4dc3ff', '#7cff8a'];
     if (holiday === 'natale') {
       for (var x = 4; x <= 80; x++) {
         var y = 2 + Math.round(Math.sin((x - 4) / 76 * Math.PI * 3) * 1.5 + 1.5);
         R(c, x, y, 1, 2, '#2e7d32');
-        if (x % 6 === 0) R(c, x, y + 2, 1, 1, Math.floor(t * 2 + x / 6) % 3 ? lights[(x / 6) % lights.length] : '#3a3f55');
+        if (x % 6 === 0) R(c, x, y + 2, 1, 1, Math.floor(t * 2 + x / 6) % 3 ? LIGHTS[(x / 6) % LIGHTS.length] : '#3a3f55');
       }
       // le lucine lungo il bordo alto della bacheca
-      for (var lx = 100; lx <= 232; lx += 5) R(c, lx, 1, 1, 1, Math.floor(t * 2.5 + lx / 5) % 4 ? lights[(lx / 5) % lights.length] : '#3a3f55');
+      for (var lx = 100; lx <= 232; lx += 5) R(c, lx, 1, 1, 1, Math.floor(t * 2.5 + lx / 5) % 4 ? LIGHTS[(lx / 5) % LIGHTS.length] : '#3a3f55');
       // la ghirlanda sul muro fra la bacheca e la stanza di Titolare, con il fiocco rosso
       var gx = 242, gy = 16;
       [[-2, -4], [-1, -4], [0, -4], [1, -4], [2, -4], [-3, -3], [3, -3], [-4, -2], [4, -2], [-4, -1], [4, -1], [-4, 0], [4, 0], [-4, 1], [4, 1], [-3, 2], [3, 2], [-2, 3], [2, 3],
@@ -240,7 +240,7 @@
       }
       R(c, ax - 1, ab - 32, 3, 3, '#ffd166'); R(c, ax, ab - 33, 1, 5, '#ffd166');
       [[-2, -24], [2, -21], [-4, -16], [3, -13], [-5, -10], [5, -9], [0, -18], [-1, -11]].forEach(function (p, k) {
-        R(c, ax + p[0], ab + p[1], 1, 1, Math.floor(t * 1.5 + k) % 3 ? lights[k % lights.length] : '#ffffff');
+        R(c, ax + p[0], ab + p[1], 1, 1, Math.floor(t * 1.5 + k) % 3 ? LIGHTS[k % LIGHTS.length] : '#ffffff');
       });
       // i regali sotto l'albero, con il nastro
       [[ax - 13, 7, 6, '#d1495b', '#ffd166'], [ax + 6, 6, 5, '#2a7de1', '#ffffff'], [ax + 12, 4, 4, '#2a9d4e', '#ff8fab']].forEach(function (g) {
@@ -252,11 +252,11 @@
     }
     if (holiday === 'pasqua') {
       // le bandierine color pastello sopra la finestra
-      var pastels = ['#ff8fab', '#80deea', '#fff176', '#a5d6a7', '#ce93d8'];
+      var PASTELS = ['#ff8fab', '#80deea', '#fff176', '#a5d6a7', '#ce93d8'];
       for (var bx = 4; bx <= 80; bx++) {
         var by = 2 + Math.round(Math.sin((bx - 4) / 76 * Math.PI * 3) * 1.5 + 1.5);
         R(c, bx, by, 1, 1, '#9a8a7a');
-        if (bx % 6 === 1) { var pc = pastels[Math.floor(bx / 6) % pastels.length]; R(c, bx, by + 1, 4, 1, pc); R(c, bx + 1, by + 2, 2, 1, pc); R(c, bx + 1, by + 3, 1, 1, pc); }
+        if (bx % 6 === 1) { var pc = PASTELS[Math.floor(bx / 6) % PASTELS.length]; R(c, bx, by + 1, 4, 1, pc); R(c, bx + 1, by + 2, 2, 1, pc); R(c, bx + 1, by + 3, 1, 1, pc); }
       }
       // sul davanzale (y 43): la colomba e tre ovetti colorati
       var d = 44;

@@ -15,7 +15,7 @@
   var compact = /[?&]compatto=1(&|$)/.test(location.search);
   if (compact) document.body.classList.add('compatto');
   var parentOrigin = function () { return location.origin === 'null' ? '*' : location.origin; };
-  var mq = window.averageMatch ? window.averageMatch('(prefers-reduced-motion: reduce)') : { matches: false };
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   // chi chiede meno movimento lo ottiene; puo chiedere di vedere comunque l'ufficio muoversi (vale per questa scheda del browser)
   // Il movimento e' attivo sempre: la pagina e' un gioco che si apre per vederlo muovere. La preferenza di sistema (su certi PC e' sempre
   // attiva, per esempio con le animazioni di Windows spente) non decide da sola: fa solo comparire una nota con il comando per fermare.
@@ -82,7 +82,7 @@
   function updateTexts() {
     var m = G.model; if (!m) return;
     var entries = [];
-    if (stopped) entries.push({ type: 'allarme', text: 'I dati sono fermi dalle ' + lastGood.timeStringLocalTo('it-IT') + ': ' + (networkErrors > 0 ? 'il server non risponde' : 'la vista non scrive piu\' nuovi dati') + '. Quello che si vede puo\' non essere vero: l\'ufficio e\' fermo.' });
+    if (stopped) entries.push({ type: 'allarme', text: 'I dati sono fermi dalle ' + lastGood.toLocaleTimeString('it-IT') + ': ' + (networkErrors > 0 ? 'il server non risponde' : 'la vista non scrive piu\' nuovi dati') + '. Quello che si vede puo\' non essere vero: l\'ufficio e\' fermo.' });
     if (isExample) entries.push({ type: 'pausa', text: 'PAGINA D\'ESEMPIO: i dati sono inventati e non rispecchiano gli agenti veri. I dati veri stanno nella vista (pulsante Ufficio) o in ufficio.html servita dalla vista.' });
     if (m.adoError) entries.push({ type: 'allarme', text: 'Azure DevOps non risponde (' + m.adoError + '): le card in coda, le voci per Titolare e la board non si conoscono. Si vedono solo le sessioni in corso.' });
     if (m.quota.state === 'riserva' || m.quota.state === 'limite') entries.push({ type: 'pausa', text: U.quotaText(m.quota) });
@@ -94,7 +94,7 @@
     U.fillList(list, G, open);
     U.fillDeliveries(deliveries, G);
     below.textContent = isExample ? 'Pagina d\'esempio: i dati sono inventati, servono a vedere tutti i comportamenti.' :
-      'Dati delle ' + lastGood.timeStringLocalTo('it-IT') + ', riletti ogni ' + (m.seconds || 10) + ' secondi.';
+      'Dati delle ' + lastGood.toLocaleTimeString('it-IT') + ', riletti ogni ' + (m.seconds || 10) + ' secondi.';
     scene.classList.toggle('fermo', stopped);
     if (openTab) open(openTab, true);
     resize();   // un avviso in piu o in meno cambia lo spazio per l'ufficio
@@ -193,7 +193,7 @@
   var dashboardTimer = null;
   function dashboardSave() { try { sessionStorage.setItem('ufficio-vista', JSON.stringify(dashboardCenter())); } catch (e) { /* si riparte dal centro */ } }
   function restoreDashboard() {
-    try { var v = JSON.parse(sessionStorage.getItem('ufficio-vista') || 'null'); if (v && finishedIs(v.x) && finishedIs(v.y)) putCenter(v); } catch (e) { /* dal centro */ }
+    try { var v = JSON.parse(sessionStorage.getItem('ufficio-vista') || 'null'); if (v && isFinite(v.x) && isFinite(v.y)) putCenter(v); } catch (e) { /* dal centro */ }
   }
   panel.addEventListener('scroll', function () { if (dashboardTimer === null) dashboardTimer = setTimeout(function () { dashboardTimer = null; dashboardSave(); }, 250); });
   window.addEventListener('pagehide', dashboardSave);
@@ -228,7 +228,7 @@
     else { U.drawBottom(c, background, G); U.drawEntity(c, G); }
     U.drawVeil(c, G);
     // con i dati fermi parla solo l'avviso dei dati fermi: la pausa dello smistatore potrebbe non essere piu vera
-    if (stopped && lastGood) U.drawStopped(c, lastGood.timeStringLocalTo('it-IT'));
+    if (stopped && lastGood) U.drawStopped(c, lastGood.toLocaleTimeString('it-IT'));
     else U.drawPause(c, G);
   }
   var rafId = null, previousT = 0, acc = 0, reducedTimer = null;

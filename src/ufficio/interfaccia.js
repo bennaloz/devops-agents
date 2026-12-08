@@ -2,17 +2,17 @@
 // Ogni testo che arriva dai dati (titoli, nomi) entra nella pagina SOLO come testo (textContent): mai come markup.
 (function (U) {
   'use strict';
-  var titles = { responsabile: 'Responsabile', dev: 'Dev', reviewer: 'Reviewer', collaudatore: 'Collaudatore', mentore: 'Mentore', supervisore: 'Supervisore' };
+  var TITLES = { responsabile: 'Responsabile', dev: 'Dev', reviewer: 'Reviewer', collaudatore: 'Collaudatore', mentore: 'Mentore', supervisore: 'Supervisore' };
   // Chi e' ciascun ruolo, in una riga (dai brief dei ruoli): serve a chi guarda e non sa chi sia, per esempio il mentore.
-  var descriptions = {
+  var DESCRIPTIONS = {
     responsabile: 'Prende la richiesta, decide quello che il repo sa decidere e la segue fino alla PR e al deploy in Test.',
     dev: 'Implementa la card in un worktree, con i test.',
     reviewer: 'Rivede le modifiche prima della PR: correttezza e regole di sviluppo.',
     collaudatore: 'Prova la card nell\'ambiente di Test.',
     mentore: 'Parte quando un superiore corregge un ruolo: ricava la lezione e la scrive nella memoria di quel ruolo. Non tocca il codice delle card.'
   };
-  U.roleDescription = function (r) { return descriptions[r] || ''; };
-  U.roleTitle = function (r) { return titles[r] || (String(r).charAt(0).toUpperCase() + String(r).slice(1)); };
+  U.roleDescription = function (r) { return DESCRIPTIONS[r] || ''; };
+  U.roleTitle = function (r) { return TITLES[r] || (String(r).charAt(0).toUpperCase() + String(r).slice(1)); };
 
   function el(tag, text, cssClass) {
     var e = document.createElement(tag);
@@ -32,7 +32,7 @@
     var li = el('li'); li.appendChild(el('strong', label + ': ')); li.appendChild(typeof value === 'object' && value ? value : document.createTextNode(String(value))); list.appendChild(li);
   }
   function cardLink(c) { return link('#' + c.id + ' ' + cardTitle(c.title), c.urlCard); }
-  function time(s) { var d = new Date(s); return isNaN(d) ? '?' : d.stringLocalTo('it-IT'); }
+  function time(s) { var d = new Date(s); return isNaN(d) ? '?' : d.toLocaleString('it-IT'); }
   function percent(v) { return (v === null || v === undefined) ? '?' : Math.round(v * 100) + '%'; }
 
   // La voce di "Da fare tu" per una card: dice perche' Titolare e' aspettato (verbo e testo vengono dal dato).

@@ -9,7 +9,7 @@
   'use strict';
   var M = U.M;
   var VEL = 34;                    // pixel al secondo
-  var weights = { caffe: 3, gioco: 2, finestra: 2, divano: 2.5, chiacchiere: 2, vaga: 1.5 };
+  var WEIGHTS = { caffe: 3, gioco: 2, finestra: 2, divano: 2.5, chiacchiere: 2, vaga: 1.5 };
   var CHAT_ICONS = ['cuore', 'nota', 'domanda', 'esclama', 'stella', 'sorriso', 'puntini'];
 
   function game(option) {
@@ -72,7 +72,7 @@
 
   // ---- gli agenti -----------------------------------------------------------------------------------------------------------------
   function newAgent(G, role, index) {
-    var weights = {}; Object.keys(weights).forEach(function (k) { weights[k] = 0.35 + G.rnd() * 1.7; });
+    var weights = {}; Object.keys(WEIGHTS).forEach(function (k) { weights[k] = 0.35 + G.rnd() * 1.7; });
     return {
       role: role, index: index, style: U.style(role), x: 0, y: 0, dir: 'd', step: 0, stepT: 0, walk: false, pose: 'in piedi', sitting: false, t: G.rnd() * 10,
       mode: 'pausa', plan: [], path: [], slide: null, wants: { works: false, lineup: -1 }, slot: -1, bringing: null, bubble: null, book: [], chat: null,
@@ -129,7 +129,7 @@
   }
   function choosePause(G, a) {
     var o = [];
-    function update(name, ok) { if (!ok) return; var p = weights[name] * a.car.weights[name]; if (name === a.last) p *= 0.12;
+    function update(name, ok) { if (!ok) return; var p = WEIGHTS[name] * a.car.weights[name]; if (name === a.last) p *= 0.12;
       // se altri stanno gia facendo la stessa cosa si preferisce altro: due fermi non fanno la stessa cosa insieme
       G.agents.forEach(function (b) { if (b !== a && b.mode === 'pausa' && b.activity === name) p *= 0.4; });
       o.push([name, p]);
