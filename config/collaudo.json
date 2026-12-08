@@ -1,0 +1,7 @@
+{
+  "dockerCommand": ["wsl", "-d", "Ubuntu-26.04", "--cd", "{cartella}", "--", "docker"],
+  "host": "localhost",
+  "basePort": 21000,
+  "creationMinutes": 30,
+  "commandsMinutes": 3
+}

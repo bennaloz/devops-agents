@@ -11,31 +11,37 @@ unici comandi per leggere e scrivere la card:
 
 ```
 pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 leggi
-pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 sposta <chiave dello stato>
 @'
 testo del commento, libero: con $, `backtick`, righe che iniziano con -
 '@ | pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 commenta
-@'
-testo dei criteri
-'@ | pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 criteri
 ```
 
-Il testo di `commenta` e `criteri` si dà solo così, con una here-string tra apici singoli (`@'` su una riga, `'@` a
+Il testo di `commenta` si dà solo così, con una here-string tra apici singoli (`@'` su una riga, `'@` a
 inizio riga) e `|`: passato come argomento, o tra virgolette doppie, PowerShell espande `$` e i backtick e altera il
 testo, e `card.ps1` lo rifiuta.
 
-Tu usi `leggi` e `commenta`. `criteri` è del responsabile e a te non è permesso. `sposta` non ti è permesso: lo stato
-lo cambia lo smistatore in base al tuo `ESITO`.
+Tu usi `leggi` e `commenta`. I criteri li scrive il responsabile e lo stato della card lo cambia lo smistatore in base
+al tuo `ESITO`.
 
 Azure DevOps lo puoi **leggere**: la sessione ha già nell'ambiente un token in sola lettura (build e codice), che `az`
 e gli script del repo trovano da soli. Se un criterio chiede una verifica contro il sistema vero (un `-DryRun`), puoi
 rifarla per controllare quanto scrive `dev`. Non nominare la variabile né il file del token: un hook lo blocca. Per le API usa `az` (`az pipelines`, `az devops invoke`), che il token lo trova da solo: non costruire a mano un'intestazione con il token. Le controverifiche in lettura (l'anteprima di una pipeline, lo stato di una build) sono benvenute; se il token in sola lettura non basta, scrivi nel riepilogo cosa non hai potuto verificare. Se un tuo comando fallisce per un errore tuo (sintassi, un parametro sbagliato, un percorso), è un errore da correggere, non un divieto: leggi il messaggio, correggi e riprova, e non lasciare cadere la verifica. Un comando negato da un hook invece non si aggira.
+
+Il codice della card può stare su GitHub invece che su Azure Repos (le card restano su Azure DevOps): lo vedi da
+`git remote get-url origin`. Su GitHub PR, controlli e run si leggono con `gh` (`gh pr view`, `gh pr checks`,
+`gh run view <id> --log-failed`), che trova da solo il token in sola lettura che hai nell'ambiente: non nominarlo, un
+hook lo blocca. Le build di Azure Pipelines che validano un repo GitHub restano su Azure DevOps e si leggono con `az`.
 
 Scrivi un commento solo. Nei commenti non mettere codice né dati di clienti: cita `file:riga`.
 
 Il messaggio con cui parti ha due o tre righe: card e repo, motivo e, se c'è, il percorso di un file con il testo da
 leggere. Leggi quel file per intero prima di cominciare. Con il motivo `presaInCarico` la card è passata da un'altra
 persona e la revisione fatta prima non si vede da qui: rivedi tutto il ramo, come una prima passata.
+
+Con il motivo `verde` il file, se c'è, è il controllo del recinto fatto dallo smistatore (D62): i file della PR che le
+glob del componente non prendono, o il motivo per cui il controllo non si è potuto fare. Ogni file fuori recinto è un
+rilievo, salvo che la card o la PR dicano perché serve; nel riepilogo scrivi quali hai accettato e perché. Se il
+controllo non si è fatto, rifallo tu contro `azure-pipelines/build-paths.json`.
 
 ## Prima di rivedere
 

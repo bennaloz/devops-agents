@@ -17,7 +17,7 @@ Tutto ciò che dipende dall'ambiente sta in `config/`:
 
 | File | Cosa contiene | Cosa cambiare |
 | --- | --- | --- |
-| `config/mappa.json` | `organizzazione` (URL di Azure DevOps: `https://dev.azure.com/<org>` o `https://<org>.visualstudio.com`), `progettoBoard` (il progetto con la board delle card), `aree` (una per componente: area path, repo, cartella locale, progetto, pipeline di deploy, URL di Test) | Tutto: è la mappa dei tuoi repo |
+| `config/mappa.json` | `organization` (URL di Azure DevOps: `https://dev.azure.com/<org>` o `https://<org>.visualstudio.com`), `boardProject` (il progetto con la board delle card), `areas` (una per componente: area path, repo, cartella locale, progetto, pipeline di deploy, URL di Test) | Tutto: è la mappa dei tuoi repo |
 | `config/stati.json` | I nomi degli stati e dei tag del processo della board | I nomi delle colonne se il tuo processo li chiama diversamente |
 | `config/ruoli.json` | Modello, sforzo, strumenti e brief di ogni ruolo | Modelli e sforzo secondo il tuo abbonamento |
 | `config/limiti.json` | Sessioni contemporanee, giri di revisione, soglie di quota | Secondo quanto vuoi spendere |
@@ -30,6 +30,58 @@ I percorsi predefiniti (`C:\develop\GIT\...`, `%LOCALAPPDATA%\DevOps.Agents`) so
 scritto in PowerShell 7 e usa le attività pianificate e DPAPI di Windows.
 
 I test si lanciano con `pwsh -NoProfile -File ci/Invoke-PrValidation.ps1` (Pester, test degli hook, PSScriptAnalyzer).
+
+In `app/` c'è una prima versione dello stesso sistema in .NET 8 e Angular, pensata come prodotto: stesso motore decisionale
+per le card isolate, provider Azure DevOps e GitHub, dashboard con aggiornamenti live e una modalità demo. Cosa c'è e cosa
+manca rispetto alla versione PowerShell è in `app/README.md`.
+
+### Il codice su Azure Repos o su GitHub
+
+La board resta sempre su Azure DevOps. Il codice di ogni area può stare su Azure Repos (il default) o su GitHub: lo dice
+la voce dell'area in `config/mappa.json`.
+
+```json
+{
+  "area": "DevOps.Agents\\Web",
+  "repo": "Acme.Web",
+  "folder": "C:/develop/GIT/Acme.Web",
+  "adoProject": "Acme.Web",
+  "source": "github",
+  "githubRepo": "acme/web",
+  "component": "web",
+  "pipelineDeploy": 120,
+  "urlTest": "https://srv-app-test:5600"
+}
+```
+
+Senza `source`, o con `"ado"`, non cambia niente. Per il repo di questa suite (la PR della memoria dei ruoli) vale la
+voce facoltativa `"tools": { "repo": "DevOps.Agents", "source": "github", "githubRepo": "<owner>/<repo>" }`.
+Chi decide (`Decisioni.psm1`) non sa dove sta il codice: le funzioni sui repo di `src/Ado.psm1` guardano la sorgente
+dell'area e passano da `src/GitHub.psm1`, che restituisce gli stessi oggetti.
+
+| Cosa | Azure Repos | GitHub |
+| --- | --- | --- |
+| PR della card | `workItemRefs` la collega alla card | un link (Hyperlink) sulla card verso la PR, più `AB#<id>` nella descrizione per l'app Azure Boards |
+| Validazione | le policy di build della PR | i check run e gli status sul commit di testa (GitHub Actions, Azure Pipelines o altre app) |
+| Conflitti | `mergeStatus` | `mergeable` / `mergeable_state` |
+| Errori per `dev` | il log della build di validazione | uguale se a validare è Azure Pipelines; con GitHub Actions il link al run, che `dev` legge con `gh run view --log-failed` |
+| Rilancio delle validazioni rosse | re-queue della policy | `rerun-failed-jobs` per Actions, retry della build per Azure Pipelines |
+| Validazioni scadute (D47) | rilanciate | non esistono: un controllo è legato al commit |
+| Merge | merge commit, ramo cancellato | merge commit sul commit verificato, poi il ramo cancellato |
+| Deploy in Test | pipeline di Azure Pipelines | la stessa: una pipeline di Azure Pipelines su un repo GitHub (lo YAML dei parametri si legge da GitHub) |
+
+I token di GitHub non si creano via API: si creano a mano due fine-grained PAT sui repo della mappa, uno per lo
+smistatore (Contents, Pull requests, Checks e Actions in scrittura) e uno per le sessioni (gli stessi in lettura), e si
+salvano cifrati, da un terminale proprio perché lo script li chiede senza mostrarli:
+
+```powershell
+pwsh -NoProfile -File setup/Install-Attrezzi.ps1 -PatGitHub
+```
+
+Finiscono in `~/.claude/pat-github.txt` e `pat-github-lettura.txt`; le sessioni ricevono il secondo come `GH_TOKEN` e
+l'hook `deny-pat` impedisce di nominarlo. Limiti: il branch protection su `develop` non deve chiedere approvazioni umane
+né il ramo aggiornato («Require branches to be up to date»), perché lo smistatore unisce da solo dopo la revisione; la
+sezione Pipeline della vista e i controlli del supervisore sui run falliti guardano solo Azure Pipelines.
 
 ## Com'è fatto il repo
 
@@ -55,8 +107,9 @@ per componente) si contano su tutta la board.
 
 Deploy in Test e merge in `develop` vanno da soli: a revisione superata la card passa in Deploying to test e parte il deploy, poi in Automated test (prova il collaudatore) o, con `human-test`, in Human test; la prova
 umana la fa chi ha chiesto la card, e il `responsabile` la porta in Ready to merge quando conferma (altrimenti torna In
-development con un task). In Ready to merge lo smistatore completa la PR e porta la card in Ready to release. A mano
-resta solo il rilascio in produzione.
+development con un task). In Ready to merge lo smistatore completa la PR e porta la card in Ready to deploy (test); quando un
+deploy di `develop` in Test la contiene la porta in Ready to release (D61). A mano restano il deploy di `develop` in Test e il
+rilascio in produzione.
 
 Per prendere le card di chi è assente basta riassegnarle dalla board: lo smistatore del nuovo assegnatario ricrea il
 worktree dal ramo pubblicato su origin e riprende da lì. Si perde solo una sessione interrotta a metà. Una card presa
@@ -184,7 +237,8 @@ Test una volta sola, dal ramo della funzionalità, e poi entra in `develop` con 
    funzionalità intera, che prova il `collaudatore`. Il comando stampa gli id della Feature e della card di chiusura.
 2. Si creano le card della funzionalità, una per volta: `card crea -Tipo <User Story|Bug> -Feature <id> -Titolo ... -Area ... -File ...`.
    L'area deve essere quella della Feature (una funzionalità sta in un repo solo), e la Feature non può essere già Resolved o Closed.
-   Una Feature senza card di chiusura non è una funzionalità D52: le sue card si creano senza `-Feature`.
+   Una Feature senza card di chiusura non è una funzionalità D52: raggruppa le card per priorità e pausa, e le sue card vanno in
+   `develop` una per una (D60). Si crea con `card crea -Tipo Feature -Raggruppa`. Ogni card nuova sta in una Feature.
 3. Le card nascono in Draft, la card di chiusura compresa. Si portano in New dopo averle lette. La card di chiusura aspetta che tutte le
    sorelle siano In feature branch; se resta in Draft con tutte le sorelle pronte, una sorella In feature branch lo dice e la vista
    mette la card di chiusura fra le cose da fare, con il gesto «sposta la card #<id> in New» (le card in Draft non le legge nessuno).
@@ -215,7 +269,9 @@ sessione chiusa per silenzio o morta senza risultato, la prima volta per card, n
 con un commento senza menzione; al secondo fermo l'on-hold c'e'.
 
 Ogni on-hold lascia il commento con la menzione sulla card e una riga `on-hold: ...` nel log; lo smistatore non manda
-Telegram (lo fa il supervisore, vedi "Il supervisore").
+Telegram (lo fa il supervisore, vedi "Il supervisore"). Il commento finisce con **Cosa fare** (D57): il gesto, togliere
+l'on-hold e cosa succede dopo, perché serve e perché non l'hanno fatto gli agenti. La stessa sezione è nella vista e
+su Telegram. Non riportare la card in Draft o in New: lo smistatore la tratterebbe come nuova.
 
 **Un giro a mano** (dalla working copy principale, `C:\develop\GIT\DevOps.Agents`):
 

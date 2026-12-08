@@ -1,3 +1,6 @@
 *.local.json
 TestResults/
 .superpowers/
+
+# strumenti di rinomina: elenco generato delle parole che il lessico non conosce
+tools/rename/unknown-words.txt

@@ -22,6 +22,8 @@ if ([string]::IsNullOrWhiteSpace($path)) { exit 0 }
 
 # I template con i segnaposto sono il modo giusto: passano.
 if ($path -match '(?i)\.template\.') { exit 0 }
+# La scratchpad e i file temporanei delle sessioni non stanno in nessun repo: niente finisce in git.
+if ($path -match '(?i)[\\/]AppData[\\/]Local[\\/]Temp[\\/]claude[\\/]') { exit 0 }
 # Solo configurazione e script: il codice che nomina 'password' va lasciato stare.
 if ($path -notmatch '(?i)\.(json|config|xml|yml|yaml|ps1|psm1|env|ini|sh)$') { exit 0 }
 

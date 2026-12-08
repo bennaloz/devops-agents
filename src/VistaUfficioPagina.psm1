@@ -7,27 +7,27 @@
 Set-StrictMode -Version Latest
 
 # L'ordine conta: ogni file usa quelli prima (stesso oggetto U). Il nome del file dice cosa contiene, e ognuno ha una sola ragione per cambiare.
-$script:FileGioco = 'font.js', 'mondo.js', 'persone.js', 'scena.js', 'cervello.js', 'entita.js', 'openspace.js', 'interfaccia.js', 'principale.js'
+$script:GameFile = 'font.js', 'mondo.js', 'persone.js', 'scena.js', 'cervello.js', 'entita.js', 'openspace.js', 'interfaccia.js', 'principale.js'
 
-function Get-CartellaGioco { Join-Path $PSScriptRoot 'ufficio' }
+function Get-GameFolder { Join-Path $PSScriptRoot 'ufficio' }
 
 # Il dato per la pagina: JSON compatto, senza mai un "<" (un titolo con </script> non puo chiudere il blocco in cui sta).
-function ConvertTo-JsonUfficio($Dato) {
+function ConvertTo-OfficeJson($Datum) {
     # il segno di escape JSON per "<" e una barra rovescia, una u e 003c: scritto in due pezzi per non farlo leggere a nessun altro strumento
-    ($Dato | ConvertTo-Json -Depth 10 -Compress).Replace('<', ('\' + 'u003c'))
+    ($Datum | ConvertTo-Json -Depth 10 -Compress).Replace('<', ('\' + 'u003c'))
 }
 
-function Read-FileGioco([string]$Nome) { [IO.File]::ReadAllText((Join-Path (Get-CartellaGioco) $Nome), [Text.UTF8Encoding]::new($false)) }
+function Read-GameFile([string]$Name) { [IO.File]::ReadAllText((Join-Path (Get-GameFolder) $Name), [Text.UTF8Encoding]::new($false)) }
 
 # La pagina per un modello vero (Get-ModelloUfficio) oppure, per la pagina d'esempio, per un oggetto con esempio = true e scenari = elenco
 # di { nome, modello, fermoDaMinuti } fra cui la pagina fa scegliere.
-function New-PaginaUfficio {
+function New-OfficePage {
     [CmdletBinding()]
-    param([Parameter(Mandatory, Position = 0)]$Modello)
-    $script = (($script:FileGioco | ForEach-Object { Read-FileGioco $_ }) -join "`n")
-    $dato = ConvertTo-JsonUfficio $Modello
+    param([Parameter(Mandatory, Position = 0)]$Model)
+    $script = (($script:GameFile | ForEach-Object { Read-GameFile $_ }) -join "`n")
+    $datum = ConvertTo-OfficeJson $Model
     # prima lo script e poi il dato: un titolo che contiene il segnaposto non puo finire nel codice
-    (Read-FileGioco 'ufficio.html').Replace('@@SCRIPT@@', $script).Replace('@@DATI@@', $dato)
+    (Read-GameFile 'ufficio.html').Replace('@@SCRIPT@@', $script).Replace('@@DATI@@', $datum)
 }
 
-Export-ModuleMember -Function ConvertTo-JsonUfficio, New-PaginaUfficio, Get-CartellaGioco
+Export-ModuleMember -Function ConvertTo-OfficeJson, New-OfficePage, Get-GameFolder

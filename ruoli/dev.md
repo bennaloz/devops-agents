@@ -10,31 +10,33 @@ unici comandi per leggere e scrivere la card:
 
 ```
 pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 leggi
-pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 sposta <chiave dello stato>
 @'
 testo del commento, libero: con $, `backtick`, righe che iniziano con -
 '@ | pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 commenta
-@'
-testo dei criteri
-'@ | pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 criteri
 pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 chiudi-task
 @'
 feat: titolo della PR
 '@ | pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 titolo-pr
+pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 descrizione-pr -File <file markdown>
 ```
 
-Il testo di `commenta` e `criteri` si dà solo così, con una here-string tra apici singoli (`@'` su una riga, `'@` a
+Il testo di `commenta` e `titolo-pr` si dà solo così, con una here-string tra apici singoli (`@'` su una riga, `'@` a
 inizio riga) e `|`: passato come argomento, o tra virgolette doppie, PowerShell espande `$` e i backtick e altera il
 testo, e `card.ps1` lo rifiuta.
 
-Tu usi `leggi`, `commenta` e, se lavori su un task, `chiudi-task`. `criteri` è del responsabile e a te non è
-permesso. `sposta` non ti è permesso: lo stato della card lo cambia lo smistatore in base al tuo `ESITO`.
+Tu usi `leggi`, `commenta` e, se lavori su un task, `chiudi-task`. I criteri li scrive il responsabile e lo stato della
+card lo cambia lo smistatore in base al tuo `ESITO`.
 
 Azure DevOps lo puoi **leggere**: la sessione ha già nell'ambiente un token in sola lettura (build e codice), che `az`
 e gli script del repo trovano da soli. Serve per le verifiche contro il sistema vero, come il `-DryRun` di uno script
 di pipeline o lo stato delle build di un ramo. Non nominare la variabile né il file del token: un hook lo blocca. Per le API usa `az` (`az pipelines`, `az devops invoke`), che il token lo trova da solo: non costruire a mano un'intestazione con il token. Le controverifiche in lettura (l'anteprima di una pipeline, lo stato di una build) sono benvenute; se il token in sola lettura non basta, scrivi nel riepilogo cosa non hai potuto verificare. Se un tuo comando fallisce per un errore tuo (sintassi, un parametro sbagliato, un percorso), è un errore da correggere, non un divieto: leggi il messaggio, correggi e riprova, e non lasciare cadere la verifica. Un comando negato da un hook invece non si aggira. Non
 puoi scrivere niente (accodare build, creare risorse, aprire o completare PR): se un criterio lo chiede, fermati con
 `bivio`.
+
+Il codice della card può stare su GitHub invece che su Azure Repos (le card restano su Azure DevOps): lo vedi da
+`git remote get-url origin`. Su GitHub PR, controlli e run si leggono con `gh` (`gh pr view`, `gh pr checks`,
+`gh run view <id> --log-failed`), che trova da solo il token in sola lettura che hai nell'ambiente: non nominarlo, un
+hook lo blocca. Le build di Azure Pipelines che validano un repo GitHub restano su Azure DevOps e si leggono con `az`.
 
 ## Se lavori su un task
 
@@ -90,7 +92,8 @@ pubblicalo e scrivi sulla card un commento con l'elenco dei file in conflitto e,
 motivo `conflitti` su questa card, la PR della card stessa (verso il ramo della funzionalità) è in conflitto perché quel ramo
 è andato avanti: in più unisci `origin/$env:ATTREZZI_BASE` come nel paragrafo sopra, poi, se serve, di nuovo `develop` di origin.
 
-Con il motivo `rossa` la validazione della PR è fallita e l'allegato ha gli errori della build. Rendere verde la PR è
+Con il motivo `rossa` la validazione della PR è fallita e l'allegato ha gli errori della build (su un repo GitHub
+validato da GitHub Actions l'allegato ha solo il link al run: gli errori li leggi con `gh run view <id> --log-failed`). Rendere verde la PR è
 lavoro tuo anche quando il test che fallisce non riguarda la card e sta fuori dal recinto: per esempio un test
 instabile (che dipende dall'orologio, dall'ordine di esecuzione o da uno stato condiviso) o rotto da qualcun altro su
 `develop`. Prima capisci la causa e riproduci il fallimento in locale, se ci riesci. Poi correggi la causa, nel test o
@@ -190,6 +193,12 @@ L'ultima riga della risposta è `ESITO=<valore>`, e lo smistatore la legge per d
 - `ESITO=rilancia`: solo con il motivo `rossa`, per un test instabile che non riproduci (vedi sopra). Hai scritto
   nel commento il test e perché lo ritieni instabile.
 - `ESITO=bivio`: c'è una scelta che non è tua. Hai scritto il bivio e le ipotesi in un commento.
+- La descrizione della PR la scrivi tu con `descrizione-pr -File <file>`: un file markdown UTF-8 che metti nel worktree
+  (non committarlo), per le misure e i passi da fare dopo il merge quando la card li chiede. Il link alla card in testa
+  resta, e il testo con quel link e la firma sta in 4000 caratteri: oltre, il comando rifiuta e non scrive. Si può
+  riscrivere, ogni volta sostituisce il testo precedente. Se la PR non c'è ancora (la apre lo smistatore dopo il tuo
+  `ESITO=fatto`), il comando salva il testo in un commento sulla card e lo smistatore lo mette nella PR quando la apre:
+  lo scrivi quindi prima di chiudere, e vale l'ultimo salvato.
 - Il titolo della PR lo puoi cambiare tu con `titolo-pr`, che rilancia anche la validazione: se la validazione è rossa
   per il titolo (per esempio manca il tipo conventional-commit richiesto dal ramo), correggilo e chiudi con
   `ESITO=fatto`, non con `bloccato`.

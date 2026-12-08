@@ -6,10 +6,10 @@ Set-StrictMode -Version Latest
 # $Trascorsi sono i secondi dall'ultimo tentativo ($null = mai tentato), $Secondi il ritmo (-SecondiMemoria).
 # Con -Segui il primo disegno non le aspetta: la sezione dice "lettura in corso" e la lettura parte subito dopo il disegno, non
 # prima. Senza -Segui la pagina e una sola e deve averle.
-function Test-LeggiLezioniOra([bool]$Html, [bool]$Segui, [bool]$PrimoDisegno, $Trascorsi, [int]$Secondi) {
+function Test-ReadLessonsNow([bool]$Html, [bool]$Follow, [bool]$FirstDrawing, $Elapsed, [int]$Seconds) {
     if (-not $Html) { return $false }
-    if ($Segui -and $PrimoDisegno) { return $false }
-    $null -eq $Trascorsi -or $Trascorsi -ge $Secondi
+    if ($Follow -and $FirstDrawing) { return $false }
+    $null -eq $Elapsed -or $Elapsed -ge $Seconds
 }
 
-Export-ModuleMember -Function Test-LeggiLezioniOra
+Export-ModuleMember -Function Test-ReadLessonsNow

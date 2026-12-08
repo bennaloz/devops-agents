@@ -1,33 +1,56 @@
 {
-  "organizzazione": "https://acme.visualstudio.com",
-  "progettoBoard": "DevOps.Agents",
-  "aree": [
+  "organization": "https://acme.visualstudio.com",
+  "boardProject": "DevOps.Agents",
+  "areas": [
     {
       "area": "DevOps.Agents\\AI\\Stime",
       "repo": "Acme.AI",
-      "cartella": "C:/develop/GIT/Acme.AI",
-      "progettoAdo": "Acme.AI",
-      "componente": "stime",
+      "folder": "C:/develop/GIT/Acme.AI",
+      "adoProject": "Acme.AI",
+      "component": "stime",
       "pipelineDeploy": 115,
-      "urlTest": "https://srv-app-test:5480"
+      "urlTest": "https://srv-app-test:5480",
+      "scope": ["stime build-ci.yml", "stime-webapp build-ci.yml", "stime-database build-ci.yml"]
     },
     {
       "area": "DevOps.Agents\\AI\\Ordini",
       "repo": "Acme.AI",
-      "cartella": "C:/develop/GIT/Acme.AI",
-      "progettoAdo": "Acme.AI",
-      "componente": "ordini",
+      "folder": "C:/develop/GIT/Acme.AI",
+      "adoProject": "Acme.AI",
+      "component": "ordini",
       "pipelineDeploy": 115,
-      "urlTest": "https://srv-app-test:5501"
+      "urlTest": "https://srv-app-test:5501",
+      "scope": ["ordini build-ci.yml", "ordini-webapp build-ci.yml", "ordini-database build-ci.yml"]
     },
     {
       "area": "DevOps.Agents\\Workflow\\Forms",
       "repo": "Acme.Workflow",
-      "cartella": "C:/develop/GIT/Acme.Workflow/src",
-      "progettoAdo": "Acme.Workflow",
-      "componente": "forms",
+      "folder": "C:/develop/GIT/Acme.Workflow/src",
+      "adoProject": "Acme.Workflow",
+      "component": "forms",
       "pipelineDeploy": 58,
       "urlTest": "https://srv-app-test:5552"
+    },
+    {
+      "area": "DevOps.Agents\\AI\\Pipelines",
+      "repo": "Acme.AI",
+      "folder": "C:/develop/GIT/Acme.AI",
+      "adoProject": "Acme.AI",
+      "component": "pipelines"
+    },
+    {
+      "area": "DevOps.Agents\\Supervisor\\Pipelines",
+      "repo": "Acme.Monitor",
+      "folder": "C:/develop/GIT/Supervisor/Acme.Monitor",
+      "adoProject": "Acme.Monitor",
+      "component": "pipelines"
+    },
+    {
+      "area": "DevOps.Agents\\Acme.Agenda\\Pipelines",
+      "repo": "Acme.Agenda",
+      "folder": "C:/develop/GIT/Acme.Agenda",
+      "adoProject": "Acme.Monitor",
+      "component": "pipelines"
     }
   ]
 }

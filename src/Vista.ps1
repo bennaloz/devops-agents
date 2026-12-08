@@ -51,104 +51,139 @@
 # (impostazioni.json). La vista legge soltanto aggiornamento.json; non aggiorna mai.
 # -Apri apre http://localhost:<porta>/vista.html. Senza server (porta occupata, o senza -Segui) la pagina si apre da file, senza
 # pulsante. Il testo nel terminale non cambia e non ha server.
+# Ponte (vincolo 1): i nomi italiani dei parametri restano come alias, perche' li usano la versione di prima che si aggiorna,
+# le attivita' pianificate gia' registrate e i brief dei ruoli. Si tolgono con una PR a parte, quando nessun PC e' piu' sulla versione italiana.
 [CmdletBinding()]
 param(
-    [switch]$Segui,
+    [Alias('Segui')][switch]$Follow,
     [switch]$Html,
-    [switch]$Apri,
-    [string]$PercorsoHtml,
-    [int]$Secondi = 10,
-    [int]$SecondiAdo = 60,
-    [int]$SecondiMemoria = 300,
-    [int]$Porta,
-    [string]$CartellaDati,
-    [string]$Radice
+    [Alias('Apri')][switch]$Open,
+    [Alias('PercorsoHtml')][string]$HtmlPath,
+    [Alias('Secondi')][int]$Seconds = 10,
+    [Alias('SecondiAdo')][int]$AdoSeconds = 60,
+    [Alias('SecondiMemoria')][int]$MemorySeconds = 300,
+    [Alias('Porta')][int]$Port,
+    [Alias('CartellaDati')][string]$DataFolder,
+    [Alias('Radice')][string]$Root
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if (-not $Radice) { $Radice = Split-Path -Parent $PSScriptRoot }
+if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 Import-Module (Join-Path $PSScriptRoot 'VistaCodice.psm1') -Global
 # Con -Segui il processo dell'utente e solo un supervisore: lancia la vista come figlio (VISTA_FIGLIO lo segna) e lo rilancia
 # finche esce col codice di riavvio. Cosi i processi sono sempre due, e il terminale resta quello. Senza -Segui niente supervisore.
-if ($Segui -and -not $env:VISTA_FIGLIO) {
+if ($Follow -and -not $env:VISTA_FIGLIO) {
     # Se un'altra vista -Segui di questa radice e gia viva (non io, non i miei figli) non ne parte una seconda: tengono la stessa porta.
     Import-Module (Join-Path $PSScriptRoot 'Comune.psm1') -Global
-    $altre = @(Get-ProcessiVistaRadice $Radice -DiversiDa $PID)
-    if ($altre.Count -gt 0) { Write-Host "Una vista di questa radice e gia in esecuzione (pid $($altre[0].ProcessId)): esco."; exit 0 }
+    $others = @(Get-RootDashboardProcesses $Root -DifferentFrom $PID)
+    if ($others.Count -gt 0) { Write-Host "Una vista di questa radice e gia in esecuzione (pid $($others[0].ProcessId)): esco."; exit 0 }
     $env:VISTA_FIGLIO = '1'
     $pwsh = (Get-Process -Id $PID).Path
-    $copia = $PSBoundParameters
+    $copy = $PSBoundParameters
     $self = $PSCommandPath
-    $avvia = { param($primo) & $pwsh -NoProfile -File $self @(Get-ArgomentiFiglio $copia $primo) | Out-Host; $LASTEXITCODE }.GetNewClosure()
-    $codice = Invoke-SupervisoreVista $avvia
-    exit $codice
+    $launch = { param($first) & $pwsh -NoProfile -File $self @(Get-ChildArguments $copy $first) | Out-Host; $LASTEXITCODE }.GetNewClosure()
+    $code = Invoke-DashboardSupervisor $launch
+    exit $code
 }
 # Le date del codice si fissano prima di caricarlo: quello che cambia dopo e quello che la vista non ha ancora.
-$dateCodiceAvvio = Get-DateCodice $Radice
+$startupCodeDate = Get-CodeDate $Root
 foreach ($m in 'Comune', 'Config', 'Ado', 'Stato', 'Decisioni', 'Sessioni', 'Memoria', 'MemoriaRepo', 'Supervisione', 'Impostazioni', 'Aggiornamento', 'VistaSuite', 'VistaUfficioPannello', 'VistaHtml', 'VistaRitmo', 'VistaServer', 'VistaUfficio', 'VistaUfficioPagina') {
     Import-Module (Join-Path $PSScriptRoot "$m.psm1") -Global
 }
 . (Join-Path $PSScriptRoot 'Istantanea.ps1')
-if (-not $CartellaDati) { $CartellaDati = Get-CartellaDati }
-$script:PercorsoStato = Join-Path $CartellaDati 'stato.json'
-$script:PercorsoQuota = Join-Path $CartellaDati 'quota.json'
-$script:PercorsoSoglia = Get-PercorsoSogliaQuotaPredefinito $CartellaDati
-if (-not $PercorsoHtml) { $PercorsoHtml = Join-Path $CartellaDati 'vista.html' }
-if (-not $Porta) { $Porta = Get-PortaVista }
+if (-not $DataFolder) { $DataFolder = Get-DataFolder }
+$script:StatePath = Join-Path $DataFolder 'stato.json'
+$script:QuotaPath = Join-Path $DataFolder 'quota.json'
+$script:ThresholdPath = Get-DefaultQuotaThresholdPath $DataFolder
+if (-not $HtmlPath) { $HtmlPath = Join-Path $DataFolder 'vista.html' }
+if (-not $Port) { $Port = Get-DashboardPort }
 
 # ---- Azure DevOps ------------------------------------------------------------------------------------------------
 
 # Per ogni card mia della board: il titolo e, se non ha una sessione, cosa ne pensa Decisioni (azioni, motivo, gesto) e il
 # ruolo a cui andra (quello del primo LanciaSessione, o quello che porta il motivo).
 # Lo stato e una copia in memoria: le voci nuove che Get-StatoCard vi crea non vengono mai salvate.
-function Get-DatiAdo($Cfg, $Stato) {
-    $io = Get-AdoUtenteCorrente
-    $idUtente = [string]$io.Id
-    $attive = @(Get-AdoCardAttive)
-    $ctx = New-ContestoGiro $Cfg $attive $idUtente $script:PercorsoQuota $script:PercorsoSoglia
-    Update-SessioniContesto $ctx $Stato
-    $titoli = @{}; $titoliTask = @{}; $stati = @{}; $avanzamento = @{}; $prSessioni = @{}; $coda = @(); $collegamenti = [System.Collections.Generic.List[object]]::new(); $funzionalita = @{}
-    foreach ($c in $attive) {
-        $titoli["$($c.Id)"] = [string]$c.Titolo
-        $stati["$($c.Id)"] = [string]$c.Stato
-        if (-not (Test-CardMia $c $idUtente)) { continue }
-        $voce = Find-VoceMappa -Mappa $Cfg.Mappa -Area $c.Area
-        if (-not $voce) { continue }
-        $sc = Get-StatoCard -Stato $Stato -Id $c.Id
+function Get-AdoData($Cfg, $State) {
+    $io = Get-AdoCurrentUser
+    $userId = [string]$io.Id
+    $activeSessions = @(Get-ActiveAdoCards)
+    # D60: le Feature aperte, per la sezione delle priorita e perche la coda dica le card in pausa come le vede lo smistatore
+    $feature = @(Get-OpenAdoFeatures)
+    $ctx = New-CycleContext $Cfg $activeSessions $userId $script:QuotaPath $script:ThresholdPath $feature
+    Update-ContextSessions $ctx $State
+    $titles = @{}; $taskTitles = @{}; $states = @{}; $progress = @{}; $prSessions = @{}; $queue = @(); $links = [System.Collections.Generic.List[object]]::new(); $featureGroup = @{}
+    foreach ($c in $activeSessions) {
+        $titles["$($c.Id)"] = [string]$c.Title
+        $states["$($c.Id)"] = [string]$c.State
+        if (-not (Test-CardIsMine $c $userId)) { continue }
+        $areaEntry = Find-MapEntry -Map $Cfg.Map -Area $c.Area
+        if (-not $areaEntry) { continue }
+        $sc = Get-CardState -State $State -Id $c.Id
         # D52: la funzionalita della card, per raggruppare le card sotto la Feature e per le catene. Get-FunzionalitaCard legge una volta per
         # Feature (la cache e quella del contesto, che la riga della card riusa); una card isolata non legge niente. Se non si legge niente.
         $fun = $null
-        try { $fun = New-FunzionalitaVista (Get-FunzionalitaCard $Cfg $c $ctx $voce) } catch { }
-        if ($fun -and -not $funzionalita.ContainsKey("$($fun.Feature)")) { $funzionalita["$($fun.Feature)"] = $fun }
-        if ($null -ne $sc['sessione']) {
+        try { $fun = New-DashboardFeatureGroup (Get-CardFeatureGroup $Cfg $c $ctx $areaEntry) } catch { }
+        if ($fun -and -not $featureGroup.ContainsKey("$($fun.Feature)")) { $featureGroup["$($fun.Feature)"] = $fun }
+        if ($null -ne $sc['session']) {
             # una card con la sessione non ha una riga in coda: i suoi predecessori si leggono qui, per le catene
-            try { $pc = @(Get-PredecessoriCard $c $Stato); if ($pc.Count -gt 0) { $collegamenti.Add([pscustomobject]@{ Id = [int]$c.Id; Stato = [string]$c.Stato; Predecessori = $pc; FeatureId = $(if ($fun) { $fun.Feature } else { $null }) }) } } catch { }
+            try { $pc = @(Get-CardPredecessors $c $State); if ($pc.Count -gt 0) { $links.Add([pscustomobject]@{ Id = [int]$c.Id; State = [string]$c.State; Predecessors = $pc; FeatureId = $(if ($fun) { $fun.Feature } else { $null }) }) } } catch { }
             # l'istantanea per le card con sessione non si costruisce: la PR si legge sul ramo salvato; se non si legge, niente riga
-            if ($sc['ramo']) {
-                try { $p = New-PrVista (Get-AdoPr -Progetto $voce.progettoAdo -Repo $voce.repo -Ramo ([string]$sc['ramo']) -Destinazione (Get-DestinazioneCard $sc)) $voce; if ($p) { $prSessioni["$($c.Id)"] = $p } } catch { }
+            if ($sc['branch']) {
+                try { $p = New-PrDashboard (Get-AdoPr -Project $areaEntry.adoProject -Repo $areaEntry.repo -Branch ([string]$sc['branch']) -Destination (Get-CardDestination $sc)) $areaEntry; if ($p) { $prSessions["$($c.Id)"] = $p } } catch { }
             }
-            $task = Get-Campo $sc['sessione'] 'task'
+            $task = Get-Field $sc['session'] 'task'
             if ($task) {
                 try {
-                    $figli = @(Get-AdoTaskFigli -CardId $c.Id)
-                    foreach ($t in $figli) { $titoliTask["$($t.Id)"] = [string]$t.Titolo }
-                    $avanzamento["$($c.Id)"] = Get-AvanzamentoTask $Cfg $figli
+                    $children = @(Get-AdoTaskChildren -CardId $c.Id)
+                    foreach ($t in $children) { $taskTitles["$($t.Id)"] = [string]$t.Title }
+                    $progress["$($c.Id)"] = Get-TaskProgress $Cfg $children
                 } catch { }
             }
             continue
         }
-        $riga = Get-RigaCoda $Cfg $c $voce $sc $Stato $script:PercorsoStato $ctx $collegamenti
-        $coda += [pscustomobject]$riga
+        $line = Get-QueueLine $Cfg $c $areaEntry $sc $State $script:StatePath $ctx $links
+        $queue += [pscustomobject]$line
     }
     # le card con una sessione che la board non elenca (altro assegnatario, area uscita dalla mappa): il titolo si prova a leggere
-    foreach ($k in $Stato.Keys) {
-        if ($null -eq $Stato[$k] -or $null -eq $Stato[$k]['sessione'] -or $titoli.ContainsKey($k)) { continue }
-        try { $titoli[$k] = [string](Get-AdoCard -Id ([int]$k)).Titolo } catch { }
+    foreach ($k in $State.Keys) {
+        if ($null -eq $State[$k] -or $null -eq $State[$k]['session'] -or $titles.ContainsKey($k)) { continue }
+        try { $titles[$k] = [string](Get-AdoCard -Id ([int]$k)).Title } catch { }
     }
-    [pscustomobject]@{ Titoli = $titoli; TitoliTask = $titoliTask; Stati = $stati; Avanzamento = $avanzamento; Prs = $prSessioni; Coda = $coda; Collegamenti = @($collegamenti); Funzionalita = @($funzionalita.Values | Sort-Object Feature); Repo = (Get-RepoPerCard $Cfg $attive)
+    $priority = @(Get-DashboardPriority $feature $activeSessions $Cfg.States)
+    [pscustomobject]@{ Titles = $titles; TaskTitles = $taskTitles; States = $states; Progress = $progress; Prs = $prSessions; Queue = $queue; Links = @($links); FeatureGroup = @(Get-OrderedFeatureGroups $featureGroup $priority); Repo = (Get-RepoPerCard $Cfg $activeSessions)
         # le card col tag on-hold in questa lettura: la lista bianca di POST /togli-attesa (D37) e il segno sulla voce
-        InAttesa = @($attive | Where-Object { @($_.Tag) -contains [string]$Cfg.Stati.tagAttesa } | ForEach-Object { [int]$_.Id }) }
+        OnHold = @($activeSessions | Where-Object { @($_.Tag) -contains [string]$Cfg.States.tagOnHold } | ForEach-Object { [int]$_.Id })
+        # D60: le Feature aperte in ordine di priorita, con le card attive di ognuna; anche la lista bianca di POST /ordine e /pausa
+        Priority = $priority }
+}
+
+# D60: le funzionalita della vista, una per Feature aperta, nell'ordine di priorita: le D52 come le legge Get-FunzionalitaCard, le altre
+# (senza card di chiusura) con le card attive figlie. Ognuna dice se e in pausa. Le D52 che non sono fra le aperte lette vanno in fondo, per id.
+function Get-OrderedFeatureGroups($D52, $Priority) {
+    $done = @{}
+    $list = foreach ($p in @($Priority)) {
+        $f = if ($D52.ContainsKey("$($p.Id)")) { $D52["$($p.Id)"] }
+             else { [pscustomobject]@{ Feature = [int]$p.Id; Title = [string]$p.Title; FeatureState = [string]$p.State; Closing = $null; ClosingTitle = $null; ClosingState = $null; IsClosing = $false; Siblings = @($p.Children) } }
+        $f | Add-Member -NotePropertyName Pause -NotePropertyValue ([bool]$p.Pause) -Force
+        $done["$($p.Id)"] = $true
+        $f
+    }
+    @($list) + @($D52.Values | Where-Object { -not $done.ContainsKey("$($_.Feature)") } | Sort-Object Feature)
+}
+
+# D60: le Feature aperte nell'ordine del backlog (Get-OrdineFeature), ognuna con stato, pausa e quante card attive ha (e quante in pausa da sole).
+function Get-DashboardPriority($Feature, $ActiveSessions, $States) {
+    $tag = [string]$States.tagPaused
+    @(foreach ($f in (Get-FeatureOrder $Feature)) {
+        $children = @($ActiveSessions | Where-Object { "$(Get-Field $_ 'ParentId')" -eq "$($f.Id)" })
+        [pscustomobject]@{
+            Id = [int]$f.Id; Title = [string]$f.Title; State = [string]$f.State; UrlCard = (Get-DashboardCardUrl $f.Id)
+            Pause = [bool]($tag -and @($f.Tag) -contains $tag); Card = $children.Count
+            CardInPause = @($children | Where-Object { $tag -and @($_.Tag) -contains $tag }).Count
+            Children = @($children | ForEach-Object { [pscustomobject]@{ Id = [int]$_.Id; Title = [string]$_.Title; State = [string]$_.State; Tag = @($_.Tag) } })
+        }
+    })
 }
 
 # Le lezioni in prova di ogni ruolo, per comune e per ogni repo della mappa: Get-MemoriaDelRuolo legge git e la PR della memoria e
@@ -158,34 +193,34 @@ function Get-DatiAdo($Cfg, $Stato) {
 # confermate, stessi campi: stessa lettura, nessun file in piu), Conosciute (id -> card d'origine di tutte le
 # lezioni lette, stabili comprese: serve a dire quali hanno evitato un blocco) e Avvisi (i motivi distinti: lo stesso fetch fallito
 # lo dicono tutti i ruoli e si mostra una volta).
-function Get-LezioniInProvaVista($Cfg, [string]$Radice) {
-    $progetto = Get-ProgettoMemoria; $repoAdo = Get-RepoAdoMemoria
-    $repos = @($Cfg.Mappa.aree | ForEach-Object { [string]$_.repo } | Select-Object -Unique)
+function Get-DashboardLessonsInTrial($Cfg, [string]$Root) {
+    $project = Get-MemoryProject; $repoAdo = Get-MemoryAdoRepo
+    $repos = @($Cfg.Map.areas | ForEach-Object { [string]$_.repo } | Select-Object -Unique)
     if ($repos.Count -eq 0) { $repos = @('comune') }
-    $lezioni = [System.Collections.Generic.List[object]]::new(); $stabili = [System.Collections.Generic.List[object]]::new(); $tutte = [System.Collections.Generic.List[object]]::new(); $avvisi = [System.Collections.Generic.List[string]]::new(); $visti = @{}
-    foreach ($ruolo in @($Cfg.Ruoli.PSObject.Properties.Name)) {
+    $lessons = [System.Collections.Generic.List[object]]::new(); $stable = [System.Collections.Generic.List[object]]::new(); $all = [System.Collections.Generic.List[object]]::new(); $notices = [System.Collections.Generic.List[string]]::new(); $seen = @{}
+    foreach ($role in @($Cfg.Roles.PSObject.Properties.Name)) {
         foreach ($repo in $repos) {
-            $m = Get-MemoriaDelRuolo -Radice $Radice -Ruolo $ruolo -Repo $repo -Progetto $progetto -RepoAdo $repoAdo
-            foreach ($motivo in @($m.Motivi)) { if ([string]$motivo -notin $avvisi) { $avvisi.Add([string]$motivo) } }
+            $m = Get-RoleMemory -Root $Root -Role $role -Repo $repo -Project $project -RepoAdo $repoAdo
+            foreach ($reason in @($m.Reasons)) { if ([string]$reason -notin $notices) { $notices.Add([string]$reason) } }
             foreach ($f in @($m.File)) {
-                if ($visti.ContainsKey("$ruolo|$($f.Nome)")) { continue }
-                $visti["$ruolo|$($f.Nome)"] = $true
-                foreach ($l in @(Get-LezioniConEtichetta -Develop $f.Develop -InProva $f.InProva)) {
-                    $tutte.Add($l)
-                    $voce = [pscustomobject]@{ Id = $l.Id; Ruolo = $ruolo; Repo = [string]$f.Nome; Situazione = $l.Situazione; Testo = [string]$l.Testo }
-                    if ($l.InProva) { $lezioni.Add($voce) } else { $stabili.Add($voce) }
+                if ($seen.ContainsKey("$role|$($f.Name)")) { continue }
+                $seen["$role|$($f.Name)"] = $true
+                foreach ($l in @(Get-LessonsWithLabel -Develop $f.Develop -InTrial $f.InTrial)) {
+                    $all.Add($l)
+                    $areaEntry = [pscustomobject]@{ Id = $l.Id; Role = $role; Repo = [string]$f.Name; Situation = $l.Situation; Text = [string]$l.Text }
+                    if ($l.InTrial) { $lessons.Add($areaEntry) } else { $stable.Add($areaEntry) }
                 }
             }
         }
     }
-    [pscustomobject]@{ Lezioni = @($lezioni); Stabili = @($stabili); Conosciute = (ConvertTo-LezioniConosciute $tutte); Avvisi = @($avvisi) }
+    [pscustomobject]@{ Lessons = @($lessons); Stable = @($stable); Known = (ConvertTo-KnownLessons $all); Notices = @($notices) }
 }
 
 # Il repo di ogni card attiva, dalla mappa: serve a dire dove lavora una sessione.
-function Get-RepoPerCard($Cfg, $Attive) {
+function Get-RepoPerCard($Cfg, $ActiveSessions) {
     $r = @{}
-    foreach ($c in @($Attive)) {
-        $v = Find-VoceMappa -Mappa $Cfg.Mappa -Area $c.Area
+    foreach ($c in @($ActiveSessions)) {
+        $v = Find-MapEntry -Map $Cfg.Map -Area $c.Area
         if ($v) { $r["$($c.Id)"] = [string]$v.repo }
     }
     $r
@@ -200,100 +235,103 @@ function Format-Token([int64]$N) {
 }
 
 # Il link alla card sulla board, o null se non si sa calcolare (config illeggibile): il numero resta testo.
-function Get-UrlCardVista($Id) {
+function Get-DashboardCardUrl($Id) {
     try { Get-AdoUrlCard -Id ([int]$Id) } catch { $null }
 }
 
-function Get-SessioniVista($Stato, $Dati) {
-    foreach ($k in @(Get-IdCardConSessione $Stato | ForEach-Object { [string]$_ })) {
-        $s = $Stato[$k]['sessione']
-        $task = Get-Campo $s 'task'
-        $inizio = ConvertTo-DataUtc (Get-Campo $s 'inizio')
-        $p = Get-ProgressoSessione -Id ([string](Get-Campo $s 'id')) -CartellaDati $CartellaDati
+function Get-DashboardSessions($State, $Data) {
+    foreach ($k in @(Get-CardIdWithSession $State | ForEach-Object { [string]$_ })) {
+        $s = $State[$k]['session']
+        $task = Get-Field $s 'task'
+        $start = ConvertTo-DataUtc (Get-Field $s 'start')
+        $p = Get-SessionProgress -Id ([string](Get-Field $s 'id')) -DataFolder $DataFolder
         [pscustomobject]@{
             Id = [int]$k
-            UrlCard = (Get-UrlCardVista $k)
-            SessioneId = [string](Get-Campo $s 'id')
-            Titolo = if ($Dati -and $Dati.Titoli.ContainsKey($k)) { $Dati.Titoli[$k] } else { $null }
-            Repo = if ($Dati -and $Dati.Repo.ContainsKey($k)) { $Dati.Repo[$k] } else { $null }
-            StatoAdo = if ($Dati -and $Dati.Stati.ContainsKey($k)) { $Dati.Stati[$k] } else { $null }
-            Ruolo = [string](Get-Campo $s 'ruolo')
+            UrlCard = (Get-DashboardCardUrl $k)
+            SessionId = [string](Get-Field $s 'id')
+            Title = if ($Data -and $Data.Titles.ContainsKey($k)) { $Data.Titles[$k] } else { $null }
+            Repo = if ($Data -and $Data.Repo.ContainsKey($k)) { $Data.Repo[$k] } else { $null }
+            AdoState = if ($Data -and $Data.States.ContainsKey($k)) { $Data.States[$k] } else { $null }
+            Role = [string](Get-Field $s 'role')
             Task = if ($task) { $task } else { $null }
-            TitoloTask = if ($task -and $Dati -and $Dati.TitoliTask.ContainsKey("$task")) { $Dati.TitoliTask["$task"] } else { $null }
-            Minuti = if ($inizio) { [int][math]::Floor(((Get-Adesso) - $inizio).TotalMinutes) } else { $null }
-            Viva = [bool](Test-SessioneViva -ProcessoId ([int](Get-Campo $s 'pid')) -Avvio (Get-Campo $s 'avvio'))
+            TaskTitle = if ($task -and $Data -and $Data.TaskTitles.ContainsKey("$task")) { $Data.TaskTitles["$task"] } else { $null }
+            Minutes = if ($start) { [int][math]::Floor(((Get-Now) - $start).TotalMinutes) } else { $null }
+            Alive = [bool](Test-AliveSession -ProcessId ([int](Get-Field $s 'pid')) -Startup (Get-Field $s 'startup'))
             Token = [int64]$p.Token
-            TokenTesto = if ($p.Token -gt 0) { Format-Token $p.Token } else { $null }
-            Azioni = @($p.Azioni)
-            Avanzamento = if ($Dati -and $Dati.Avanzamento.ContainsKey($k)) { $Dati.Avanzamento[$k] } else { $null }
-            Pr = if ($Dati -and $Dati.Prs.ContainsKey($k)) { $Dati.Prs[$k] } else { $null }
+            TokenText = if ($p.Token -gt 0) { Format-Token $p.Token } else { $null }
+            Actions = @($p.Actions)
+            Progress = if ($Data -and $Data.Progress.ContainsKey($k)) { $Data.Progress[$k] } else { $null }
+            Pr = if ($Data -and $Data.Prs.ContainsKey($k)) { $Data.Prs[$k] } else { $null }
         }
     }
 }
 
 # Il gruppo in cui sta una card in coda: il tipo del motivo che ha deciso Decisioni, poi i casi senza motivo.
-function Get-TipoCoda($R) {
-    if ($R.Errore) { return 'altro' }
-    if ($R.Motivo) { return [string](Get-Campo $R.Motivo 'Tipo') }
+function Get-QueueType($R) {
+    if ($R.Error) { return 'altro' }
+    if ($R.Reason) { return [string](Get-Field $R.Reason 'Type') }
     'altro'
 }
 
 # La fase del flusso in cui sta una card, dallo stato sulla board: e solo il nome mostrato accanto al verbo dell'operatore.
-function Get-FaseFlusso($Stati, $R) {
-    switch (Get-ChiaveStato $Stati ([string]$R.Stato)) {
-        { $_ -in 'bozza', 'nuova', 'daChiarire' } { return 'analisi' }
-        { $_ -in 'pronto', 'inSviluppo' } { return 'sviluppo' }
-        { $_ -in 'inRevisione', 'daUnire' } { return 'revisione' }
-        'inDeployTest' { return 'deploy in Test' }
-        'inCollaudo' { return 'collaudo' }
-        'inProvaUmana' { return 'prova in Test' }
-        'inFeature' { return 'feature branch' }
-        { $_ -in 'daRilasciare', 'inRilascio' } { return 'rilascio' }
+function Get-FlowPhase($States, $R) {
+    switch (Get-StateKey $States ([string]$R.State)) {
+        { $_ -in 'draft', 'new', 'needsClarification' } { return 'analisi' }
+        { $_ -in 'readyToDevelop', 'inDevelopment' } { return 'sviluppo' }
+        { $_ -in 'inReview', 'readyToMerge' } { return 'revisione' }
+        'deployingToTest' { return 'deploy in Test' }
+        'automatedTest' { return 'collaudo' }
+        'humanTest' { return 'prova in Test' }
+        'inFeatureBranch' { return 'feature branch' }
+        'readyToDeployTest' { return 'deploy di develop' }
+        { $_ -in 'readyToRelease', 'releasing' } { return 'rilascio' }
         default { return $null }
     }
 }
 
 # Il verbo mostrato per ogni attivita dell'operatore (quale attivita e lo decide Get-AttivitaOperatore in Decisioni).
-$script:VerbiAttivita = @{ sblocca = 'Sblocca'; rispondi = 'Rispondi'; prova = 'Prova in Test'; rilascia = 'Rilascia' }
+$script:ActivityVerbs = @{ sblocca = 'Sblocca'; rispondi = 'Rispondi'; prova = 'Prova in Test'; rilascia = 'Rilascia'; deployTest = 'Deploy di develop in Test' }
 
-function Get-TestoCoda($R) {
-    if ($R.Errore) { "non letta: $($R.Errore)" }
-    elseif ($R.Motivo) { Format-MotivoCoda $R.Motivo }
-    elseif ($R.Azioni -gt 0) { 'pronta al prossimo giro' }
-    elseif ($R.Gesto) { 'aspetta la prova in Test del richiedente' }
+function Get-QueueText($R) {
+    if ($R.Error) { "non letta: $($R.Error)" }
+    elseif ($R.Reason) { Format-QueueReason $R.Reason }
+    elseif ($R.Actions -gt 0) { 'pronta al prossimo giro' }
+    elseif ($R.ManualAction) { 'aspetta la prova in Test del richiedente' }
     else { 'nessuna azione prevista' }
 }
 
 # Cosa deve fare una persona perche una predecessora non ancora unita si muova; $null se avanza da sola. Una card in Draft
 # non la prende nessuno (le card create dagli agenti nascono li: va spostata in New), una in New senza il tag agenti
 # nemmeno, e una rimossa tiene ferma la dipendente finche non si toglie il link (Test-PredecessoreUnito).
-function Get-GestoPredecessore($Stati, $P, [int]$Dipendente) {
-    $tag = @(Get-Campo $P 'Tag')
-    switch (Get-ChiaveStato $Stati ([string]$P.Stato)) {
-        'bozza' { return 'spostala in New' }
-        'nuova' { if ($Stati.tagAgenti -notin $tag) { return "dalle il tag $($Stati.tagAgenti)" } }
-        'rimossa' { return "togli il link Predecessor dalla #$Dipendente" }
+function Get-PredecessorManualAction($States, $P, [int]$Dependent) {
+    $tag = @(Get-Field $P 'Tag')
+    # D57: una predecessora in on-hold aspetta una persona come la dipendente: il suo gesto, da indicazioniAttesa
+    if ($States.tagOnHold -and [string]$States.tagOnHold -in $tag) { return Format-PredecessorManualActionOnHold (Get-Field $P 'HoldDirections') }
+    switch (Get-StateKey $States ([string]$P.State)) {
+        'draft' { return 'spostala in New' }
+        'new' { if ($States.tagAgents -notin $tag) { return "dalle il tag $($States.tagAgents)" } }
+        'removed' { return "togli il link Predecessor dalla #$Dependent" }
     }
     $null
 }
 
 # Le predecessore che tengono ferma la card (il motivo 'predecessori' di Decisioni), ognuna con link, stato e il gesto
 # che tocca a una persona. Nessuna se la card non aspetta predecessori.
-function Get-AttesePredecessori($Stati, $R) {
-    if (-not $R.Motivo -or (Get-Campo $R.Motivo 'Tipo') -ne 'predecessori') { return @() }
-    @(foreach ($p in @(Get-Campo $R.Motivo 'Predecessori')) {
+function Get-PredecessorHolds($States, $R) {
+    if (-not $R.Reason -or (Get-Field $R.Reason 'Type') -ne 'predecessori') { return @() }
+    @(foreach ($p in @(Get-Field $R.Reason 'Predecessors')) {
         if ($null -eq $p) { continue }
-        [pscustomobject]@{ Id = [int]$p.Id; UrlCard = (Get-UrlCardVista $p.Id); Stato = [string]$p.Stato; Chiave = (Get-ChiaveStato $Stati ([string]$p.Stato)); Gesto = (Get-GestoPredecessore $Stati $p ([int]$R.Id)) }
+        [pscustomobject]@{ Id = [int]$p.Id; UrlCard = (Get-DashboardCardUrl $p.Id); State = [string]$p.State; Key = (Get-StateKey $States ([string]$p.State)); ManualAction = (Get-PredecessorManualAction $States $p ([int]$R.Id)) }
     })
 }
 
 # Come sta una card nella catena: unita (il suo lavoro e in develop, lo dice Decisioni), in lavorazione (ha un ramo che
 # avanza verso develop o una sessione), in coda.
 # FeatureId (D52): la Feature della card che aspetta, per cui una predecessora In feature branch della stessa Feature vale come unita.
-function Get-StatoNodoCatena($Stati, $P, $ConSessione, $FeatureId = $null) {
-    if (Test-PredecessoreUnito $Stati $P $FeatureId) { return 'unita' }
-    if ([int]$P.Id -in $ConSessione) { return 'lavorazione' }
-    if ((Get-ChiaveStato $Stati ([string]$P.Stato)) -in (Get-StatiConRamo)) { return 'lavorazione' }
+function Get-ChainNodeState($States, $P, $WithSession, $FeatureId = $null) {
+    if (Test-MergedPredecessor $States $P $FeatureId) { return 'unita' }
+    if ([int]$P.Id -in $WithSession) { return 'lavorazione' }
+    if ((Get-StateKey $States ([string]$P.State)) -in (Get-StatesWithBranch)) { return 'lavorazione' }
     'coda'
 }
 
@@ -303,49 +341,49 @@ function Get-StatoNodoCatena($Stati, $P, $ConSessione, $FeatureId = $null) {
 # $Dove: per id, dove sta la stessa card nella kanban (chi ce l'ha adesso o chi la prendera); le card fuori dalle righe lette
 # mostrano solo lo stato sulla board.
 # $StatoLocale: lo stato dello smistatore, da cui una card con riga prende prId e cartella (servono a dire se Ready to release e unita).
-function Get-CateneVista($Righe, $Dati, $Stati, $ConSessione, $Dove, $StatoLocale = @{}) {
-    $nodi = @{}; $statoBoard = @{}; $archi = [System.Collections.Generic.List[object]]::new(); $inFeatureNonUnita = @{}
-    foreach ($r in $Righe) {
-        if (@($r.Predecessori).Count -eq 0) { continue }
-        $statoBoard["$($r.Id)"] = [string]$r.Stato
-        $locale = if ($StatoLocale.ContainsKey("$($r.Id)")) { $StatoLocale["$($r.Id)"] } else { $null }
-        $proprio = Get-StatoNodoCatena $Stati ([pscustomobject]@{ Id = $r.Id; Stato = $r.Stato; prId = $(if ($locale) { $locale['prId'] } else { $null }); cartella = $(if ($locale) { $locale['cartella'] } else { $null }) }) $ConSessione
+function Get-DashboardChains($Lines, $Data, $States, $WithSession, $Where, $LocalState = @{}) {
+    $nodes = @{}; $boardState = @{}; $edges = [System.Collections.Generic.List[object]]::new(); $inFeatureNotUnit = @{}
+    foreach ($r in $Lines) {
+        if (@($r.Predecessors).Count -eq 0) { continue }
+        $boardState["$($r.Id)"] = [string]$r.State
+        $local = if ($LocalState.ContainsKey("$($r.Id)")) { $LocalState["$($r.Id)"] } else { $null }
+        $own = Get-ChainNodeState $States ([pscustomobject]@{ Id = $r.Id; State = $r.State; prId = $(if ($local) { $local['prId'] } else { $null }); folder = $(if ($local) { $local['folder'] } else { $null }) }) $WithSession
         # un nodo gia segnato unita (da un'altra riga che lo ha come predecessore) non si declassa: l'esito non dipende dall'ordine
-        if (-not ($nodi.ContainsKey("$($r.Id)") -and $nodi["$($r.Id)"] -eq 'unita')) { $nodi["$($r.Id)"] = $proprio }
-        foreach ($p in @($r.Predecessori)) {
-            $stato = Get-StatoNodoCatena $Stati $p $ConSessione (Get-Campo $r 'FeatureId')
+        if (-not ($nodes.ContainsKey("$($r.Id)") -and $nodes["$($r.Id)"] -eq 'unita')) { $nodes["$($r.Id)"] = $own }
+        foreach ($p in @($r.Predecessors)) {
+            $state = Get-ChainNodeState $States $p $WithSession (Get-Field $r 'FeatureId')
             # D52: In feature branch e unita per la dipendente della stessa Feature e non per le altre: basta una dipendente per cui non lo e
-            if ($stato -ne 'unita' -and (Get-ChiaveStato $Stati ([string]$p.Stato)) -eq 'inFeature') { $inFeatureNonUnita["$($p.Id)"] = $true }
-            if (-not $statoBoard.ContainsKey("$($p.Id)")) { $statoBoard["$($p.Id)"] = [string]$p.Stato }
-            if (-not $nodi.ContainsKey("$($p.Id)") -or $stato -eq 'unita') { $nodi["$($p.Id)"] = $stato }
-            $archi.Add(@([int]$p.Id, [int]$r.Id))
+            if ($state -ne 'unita' -and (Get-StateKey $States ([string]$p.State)) -eq 'inFeatureBranch') { $inFeatureNotUnit["$($p.Id)"] = $true }
+            if (-not $boardState.ContainsKey("$($p.Id)")) { $boardState["$($p.Id)"] = [string]$p.State }
+            if (-not $nodes.ContainsKey("$($p.Id)") -or $state -eq 'unita') { $nodes["$($p.Id)"] = $state }
+            $edges.Add(@([int]$p.Id, [int]$r.Id))
         }
     }
-    if ($nodi.Count -eq 0) { return @() }
+    if ($nodes.Count -eq 0) { return @() }
     # un nodo In feature branch e unita solo se lo e per tutte le sue dipendenti (l'unita di un altro stato non dipende da chi guarda)
-    foreach ($k in $inFeatureNonUnita.Keys) { if ($nodi[$k] -eq 'unita') { $nodi[$k] = 'lavorazione' } }
-    $gruppo = @{}; foreach ($k in $nodi.Keys) { $gruppo[$k] = [int]$k }
+    foreach ($k in $inFeatureNotUnit.Keys) { if ($nodes[$k] -eq 'unita') { $nodes[$k] = 'lavorazione' } }
+    $group = @{}; foreach ($k in $nodes.Keys) { $group[$k] = [int]$k }
     do {
-        $cambiato = $false
-        foreach ($e in $archi) {
-            $m = [math]::Min($gruppo["$($e[0])"], $gruppo["$($e[1])"])
-            foreach ($i in 0, 1) { if ($gruppo["$($e[$i])"] -ne $m) { $gruppo["$($e[$i])"] = $m; $cambiato = $true } }
+        $changed = $false
+        foreach ($e in $edges) {
+            $m = [math]::Min($group["$($e[0])"], $group["$($e[1])"])
+            foreach ($i in 0, 1) { if ($group["$($e[$i])"] -ne $m) { $group["$($e[$i])"] = $m; $changed = $true } }
         }
-    } while ($cambiato)
-    $profondita = @{}; foreach ($k in $nodi.Keys) { $profondita[$k] = 0 }
-    for ($giro = 0; $giro -lt $nodi.Count; $giro++) {
-        foreach ($e in $archi) { $profondita["$($e[1])"] = [math]::Max($profondita["$($e[1])"], $profondita["$($e[0])"] + 1) }
+    } while ($changed)
+    $depth = @{}; foreach ($k in $nodes.Keys) { $depth[$k] = 0 }
+    for ($cycle = 0; $cycle -lt $nodes.Count; $cycle++) {
+        foreach ($e in $edges) { $depth["$($e[1])"] = [math]::Max($depth["$($e[1])"], $depth["$($e[0])"] + 1) }
     }
-    foreach ($g in @($gruppo.Values | Sort-Object -Unique)) {
-        $ids = @($nodi.Keys | Where-Object { $gruppo[$_] -eq $g } | Sort-Object { $profondita[$_] }, { [int]$_ })
-        if (@($ids | Where-Object { $nodi[$_] -ne 'unita' }).Count -eq 0) { continue }
+    foreach ($g in @($group.Values | Sort-Object -Unique)) {
+        $ids = @($nodes.Keys | Where-Object { $group[$_] -eq $g } | Sort-Object { $depth[$_] }, { [int]$_ })
+        if (@($ids | Where-Object { $nodes[$_] -ne 'unita' }).Count -eq 0) { continue }
         [pscustomobject]@{
-            Nodi = @($ids | ForEach-Object {
+            Nodes = @($ids | ForEach-Object {
                 [pscustomobject]@{
-                    Id = [int]$_; UrlCard = (Get-UrlCardVista $_); Stato = $nodi[$_]
-                    Titolo = $(if ($Dati -and $Dati.Titoli.ContainsKey($_)) { $Dati.Titoli[$_] } else { $null })
-                    StatoBoard = $statoBoard[$_]
-                    Dove = $(if ($nodi[$_] -eq 'unita') { 'unita' } elseif ($Dove.ContainsKey($_)) { $Dove[$_] } else { $null })
+                    Id = [int]$_; UrlCard = (Get-DashboardCardUrl $_); State = $nodes[$_]
+                    Title = $(if ($Data -and $Data.Titles.ContainsKey($_)) { $Data.Titles[$_] } else { $null })
+                    BoardState = $boardState[$_]
+                    Where = $(if ($nodes[$_] -eq 'unita') { 'unita' } elseif ($Where.ContainsKey($_)) { $Where[$_] } else { $null })
                 }
             })
         }
@@ -355,284 +393,289 @@ function Get-CateneVista($Righe, $Dati, $Stati, $ConSessione, $Dove, $StatoLocal
 # D52: le funzionalita, ognuna con la sua Feature, la card di chiusura (con il suo stato) e le sorelle. $Funzionalita: le funzionalita lette
 # da Get-DatiAdo (New-FunzionalitaVista, una per Feature). Lo stato di ogni card e quello della board se la card e fra le attive, altrimenti
 # quello letto con le figlie della Feature; $Dove dice dove sta adesso nella kanban (come per le catene). La card di chiusura e la prima.
-function Get-FunzionalitaVista($Funzionalita, $Dati, $Stati, $Dove) {
-    $voce = {
-        param($Id, $Titolo, $StatoLetto, [bool]$EChiusura)
+function Get-DashboardFeatureGroup($FeatureGroup, $Data, $States, $Where) {
+    $areaEntry = {
+        param($Id, $Title, $ReadState, [bool]$IsClosing)
         $k = "$Id"
-        $stato = if ($Dati -and $Dati.Stati.ContainsKey($k)) { [string]$Dati.Stati[$k] } else { [string]$StatoLetto }
+        $state = if ($Data -and $Data.States.ContainsKey($k)) { [string]$Data.States[$k] } else { [string]$ReadState }
         [pscustomobject]@{
-            Id = [int]$Id; UrlCard = (Get-UrlCardVista $Id); EChiusura = $EChiusura
-            Titolo = $(if ($Dati -and $Dati.Titoli.ContainsKey($k)) { $Dati.Titoli[$k] } elseif ($Titolo) { $Titolo } else { $null })
-            Stato = $stato; Chiave = (Get-ChiaveStato $Stati $stato)
-            Dove = $(if ($Dove.ContainsKey($k)) { $Dove[$k] } else { $null })
+            Id = [int]$Id; UrlCard = (Get-DashboardCardUrl $Id); IsClosing = $IsClosing
+            Title = $(if ($Data -and $Data.Titles.ContainsKey($k)) { $Data.Titles[$k] } elseif ($Title) { $Title } else { $null })
+            State = $state; Key = (Get-StateKey $States $state)
+            Where = $(if ($Where.ContainsKey($k)) { $Where[$k] } else { $null })
         }
     }
-    foreach ($f in @($Funzionalita | Where-Object { $null -ne $_ } | Sort-Object Feature)) {
-        $sorelle = @(foreach ($s in @($f.Sorelle | Sort-Object Id)) { & $voce $s.Id $s.Titolo $s.Stato $false })
-        $chiusura = & $voce $f.Chiusura $null $f.StatoChiusura $true
+    # D60: nell'ordine in cui arrivano (quello di priorita); una Feature senza card di chiusura ha solo le sue card
+    foreach ($f in @($FeatureGroup | Where-Object { $null -ne $_ })) {
+        $siblings = @(foreach ($s in @($f.Siblings | Sort-Object Id)) { & $areaEntry $s.Id $s.Title $s.State $false })
+        $closing = if ($f.Closing) { & $areaEntry $f.Closing $null $f.ClosingState $true } else { $null }
         [pscustomobject]@{
-            Feature = [int]$f.Feature; UrlCard = (Get-UrlCardVista $f.Feature); Titolo = [string]$f.Titolo; StatoFeature = [string]$f.StatoFeature
-            Chiusura = $chiusura; Card = @($chiusura) + $sorelle
+            Feature = [int]$f.Feature; UrlCard = (Get-DashboardCardUrl $f.Feature); Title = [string]$f.Title; FeatureState = [string]$f.FeatureState
+            Closing = $closing; Card = @(@($closing) + $siblings | Where-Object { $null -ne $_ })
+            Pause = [bool]$(if ($f.PSObject.Properties['Pause']) { $f.Pause } else { $false })
         }
     }
 }
 
 # Il prossimo giro di un'attivita pianificata ($Operazione = @{ Percorso; Nome }): lo stesso calcolo per lo smistatore e per il supervisore.
-function Get-ProssimoGiroAttivita($Operazione) {
-    $n = try { (Get-ScheduledTaskInfo -TaskPath $Operazione.Percorso -TaskName $Operazione.Nome -ErrorAction Stop).NextRunTime }
+function Get-NextActivityCycle($ScheduledTask) {
+    $n = try { (Get-ScheduledTaskInfo -TaskPath $ScheduledTask.Path -TaskName $ScheduledTask.Name -ErrorAction Stop).NextRunTime }
     catch { $null }
-    $leggibile = $n -and $n.Year -gt 1999
+    $readable = $n -and $n.Year -gt 1999
     # Iso (con il fuso) serve al contatore della pagina, che lo confronta con l'ora del browser
-    [pscustomobject]@{ Prossimo = $(if ($leggibile) { $n.ToString('yyyy-MM-dd HH:mm') } else { 'non leggibile' })
-        Iso = $(if ($leggibile) { ([datetimeoffset]$n).ToString('o') } else { $null }) }
+    [pscustomobject]@{ Next = $(if ($readable) { $n.ToString('yyyy-MM-dd HH:mm') } else { 'non leggibile' })
+        Iso = $(if ($readable) { ([datetimeoffset]$n).ToString('o') } else { $null }) }
 }
 
 # Lo smistatore sta girando adesso? Lo dice l'attivita pianificata: $true o $false, $null se non si sa (attivita non trovata, cmdlet assenti).
-function Get-SmistatoreInGiro {
+function Get-DispatcherInCycle {
     try {
-        $o = Get-OperazionePianificata
-        "$((Get-ScheduledTask -TaskPath $o.Percorso -TaskName $o.Nome -ErrorAction Stop).State)" -eq 'Running'
+        $o = Get-ScheduledTaskLocation
+        "$((Get-ScheduledTask -TaskPath $o.Path -TaskName $o.Name -ErrorAction Stop).State)" -eq 'Running'
     }
     catch { $null }
 }
 
 # La quota per l'ufficio: il riepilogo della riga quota della vista (lo stesso dato) piu il quota.json letto, da cui l'ufficio sa di quale
 # finestra e la pausa per il limite (5 ore o settimana). Senza riepilogo (quota non letta) niente.
-function Get-QuotaPerUfficio($Riepilogo, $Letta) {
-    if ($null -eq $Riepilogo) { return $null }
-    $q = @{ Letta = $Letta }
-    foreach ($p in $Riepilogo.PSObject.Properties) { $q[$p.Name] = $p.Value }
+function Get-QuotaForOffice($Summary, $Read) {
+    if ($null -eq $Summary) { return $null }
+    $q = @{ Read = $Read }
+    foreach ($p in $Summary.PSObject.Properties) { $q[$p.Name] = $p.Value }
     $q
 }
 
-function Get-DatiGiro {
-    $f = Get-FileLog $CartellaDati (Get-Date)
-    $ultimo = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Tail 1 -Encoding UTF8 } else { $null }
-    $quando = if ($ultimo -and "$ultimo" -match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d') { $Matches[0] } else { 'nessun log di oggi' }
-    $p = Get-ProssimoGiroAttivita (Get-OperazionePianificata)
-    [pscustomobject]@{ Ultimo = $quando; Prossimo = $p.Prossimo; ProssimoIso = $p.Iso }
+function Get-CycleData {
+    $f = Get-FileLog $DataFolder (Get-Date)
+    $last = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Tail 1 -Encoding UTF8 } else { $null }
+    $when = if ($last -and "$last" -match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d') { $Matches[0] } else { 'nessun log di oggi' }
+    $p = Get-NextActivityCycle (Get-ScheduledTaskLocation)
+    [pscustomobject]@{ Last = $when; Next = $p.Next; NextIso = $p.Iso }
 }
 
 # Il supervisore (D51) e un agente a parte: gira ogni pochi minuti come attivita pianificata e tiene i suoi problemi in supervisore.json,
 # che la vista legge e non scrive mai. Un file che manca o che il supervisore sta riscrivendo (Get-Stato lancia dopo i tentativi) e
 # "stato non leggibile": la pagina si disegna lo stesso, col prossimo giro che viene dalla pianificazione e non dal file.
-function Get-DatiSupervisore {
-    $nomi = Get-NomiOperazioniPianificate
-    $prossimo = Get-ProssimoGiroAttivita @{ Percorso = (Get-OperazionePianificata).Percorso; Nome = $nomi.Supervisore }
-    $dati = [pscustomobject]@{ Letto = $false; Ultimo = $null; Prossimo = $prossimo.Prossimo; ProssimoIso = $prossimo.Iso; Problemi = @(); Diagnosi = @(); Brief = $null }
+function Get-SupervisorData {
+    $names = Get-ScheduledTaskNames
+    $next = Get-NextActivityCycle @{ Path = (Get-ScheduledTaskLocation).Path; Name = $names.Supervisor }
+    $data = [pscustomobject]@{ Read = $false; Last = $null; Next = $next.Next; NextIso = $next.Iso; Problems = @(); Diagnosis = @(); Brief = $null }
     # il nome del file viene da Supervisione, la cartella e quella della vista (-CartellaDati)
-    $percorso = Join-Path $CartellaDati (Split-Path -Leaf (Get-PercorsoSupervisorePredefinito))
-    if (-not (Test-Path -LiteralPath $percorso)) { return $dati }
+    $path = Join-Path $DataFolder (Split-Path -Leaf (Get-DefaultSupervisorPath))
+    if (-not (Test-Path -LiteralPath $path)) { return $data }
     try {
         # Get-Stato da @{} per un file vuoto o sparito nel frattempo: non e uno stato, e il supervisore lo salva sempre con tutti i campi
-        $sup = Get-Stato -Percorso $percorso
-        if ($sup.Count -eq 0) { return $dati }
-        $ultima = ConvertTo-DataUtc (Get-Campo $sup 'ultimaEsecuzione')
-        $aperti = Get-Campo $sup 'problemi'
+        $supervisor = Get-State -Path $path
+        if ($supervisor.Count -eq 0) { return $data }
+        $latest = ConvertTo-DataUtc (Get-Field $supervisor 'lastExecution')
+        $openTasks = Get-Field $supervisor 'problems'
         # con assenze > 0 il problema e aperto ma non si dice (Get-PianoAvvisi): la vista non lo conta ne lo mostra
-        $problemi = @(if ($aperti) { foreach ($k in $aperti.Keys) {
-            $p = $aperti[$k]
-            if ([int](Get-Campo $p 'assenze') -gt 0) { continue }
-            [pscustomobject]@{ Chiave = [string]$k; Testo = [string](Get-Campo $p 'testo'); Urgente = [bool](Get-Campo $p 'urgente'); PrimoVisto = (ConvertTo-DataUtc (Get-Campo $p 'primoVisto')) }
+        $problems = @(if ($openTasks) { foreach ($k in $openTasks.Keys) {
+            $p = $openTasks[$k]
+            if ([int](Get-Field $p 'absences') -gt 0) { continue }
+            [pscustomobject]@{ Key = [string]$k; Text = [string](Get-Field $p 'text'); Urgent = [bool](Get-Field $p 'urgent'); FirstSeen = (ConvertTo-DataUtc (Get-Field $p 'firstSeen')) }
         } })
-        $diagnosi = @(foreach ($d in @(Get-Campo $sup 'sessioniDiagnosi' | Where-Object { $null -ne $_ })) {
-            $chiave = [string](Get-Campo $d 'chiave')
-            $aperto = $problemi | Where-Object { $_.Chiave -eq $chiave } | Select-Object -First 1
-            [pscustomobject]@{ Chiave = $chiave; Testo = $(if ($aperto -and $aperto.Testo) { $aperto.Testo } else { $chiave }) }
+        $diagnosis = @(foreach ($d in @(Get-Field $supervisor 'diagnosisSessions' | Where-Object { $null -ne $_ })) {
+            $key = [string](Get-Field $d 'key')
+            $opened = $problems | Where-Object { $_.Key -eq $key } | Select-Object -First 1
+            [pscustomobject]@{ Key = $key; Text = $(if ($opened -and $opened.Text) { $opened.Text } else { $key }) }
         })
     }
-    catch { return $dati }
-    $dati.Letto = $true
-    $dati.Ultimo = if ($ultima) { $ultima.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss') } else { 'nessuna esecuzione' }
+    catch { return $data }
+    $data.Read = $true
+    $data.Last = if ($latest) { $latest.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss') } else { 'nessuna esecuzione' }
     # gli urgenti in cima, poi dal piu vecchio
-    $dati.Problemi = @($problemi | Sort-Object @{ Expression = { -not $_.Urgente } }, PrimoVisto, Chiave)
-    $dati.Diagnosi = $diagnosi
-    $dati
+    $data.Problems = @($problems | Sort-Object @{ Expression = { -not $_.Urgent } }, FirstSeen, Key)
+    $data.Diagnosis = $diagnosis
+    $data
 }
 
 # D53: la suite. Lo stato dell'aggiornamento e di aggiornamento.json, che scrive il supervisore: la vista lo legge e basta. L'interruttore
 # dell'aggiornamento automatico e in impostazioni.json, che la vista scrive solo dal suo comando POST /automatico (cosi il pulsante mostra
 # subito il valore nuovo, senza aspettare il giro del supervisore). Un file che non si legge non ferma la pagina.
-function Get-DatiSuite {
-    $automatico = $true
-    try { $automatico = [bool](Get-Impostazioni $CartellaDati).Automatico } catch { }
-    ConvertTo-ModelloSuite (Read-StatoAggiornamento $CartellaDati) $automatico
+function Get-SuiteData {
+    $automatic = $true
+    try { $automatic = [bool](Get-Settings $DataFolder).Automatic } catch { }
+    ConvertTo-SuiteModel (Read-UpdateState $DataFolder) $automatic
 }
 
 # $Lezioni sono le lezioni in prova gia lette (Get-LezioniInProvaVista, $null se non ancora) e $ErroreLezioni cosa e andato storto leggendole.
 # $Conosciute sono le origini delle lezioni (Get-LezioniInProvaVista), $LetturaLezioni quando sono state lette, $null se non ancora, e $Stabili le lezioni gia confermate.
 # Il registro invece e un file, e serve solo alla pagina HTML ($ConApprendimento): il riassunto si ricalcola solo se il file e cambiato,
 # se sono arrivate lezioni nuove o se e cambiato il giorno (la finestra si sposta), non a ogni disegno.
-function Get-ModelloVista($Stato, $Dati, $ErroreAdo, $Stati, $Build = $null, [string]$ErroreBuild = '', $Lezioni = $null, [string]$ErroreLezioni = '', [bool]$ConApprendimento = $false, $Conosciute = $null, $LetturaLezioni = $null, $Stabili = $null) {
-    $inCorso = @(Get-SessioniVista $Stato $Dati)
+function Get-DashboardModel($State, $Data, $AdoError, $States, $Build = $null, [string]$BuildError = '', $Lessons = $null, [string]$LessonsError = '', [bool]$WithLearning = $false, $Known = $null, $LessonsReading = $null, $Stable = $null) {
+    $inProgress = @(Get-DashboardSessions $State $Data)
     # la chiave dello stato sulla board colora l'etichetta "Stato:" della scheda
-    foreach ($s in $inCorso) { $s | Add-Member -NotePropertyName Chiave -NotePropertyValue (Get-ChiaveStato $Stati ([string]$s.StatoAdo)) -Force }
-    $conSessione = @($inCorso | ForEach-Object { $_.Id })
-    $coda = @(); $catene = @(); $funzionalita = @(); $codaRuolo = @(); $fermano = @(); $nonFermano = @(); $pipeline = @()
-    $ruoliColonne = Get-RuoliFlusso
+    foreach ($s in $inProgress) { $s | Add-Member -NotePropertyName Key -NotePropertyValue (Get-StateKey $States ([string]$s.AdoState)) -Force }
+    $withSession = @($inProgress | ForEach-Object { $_.Id })
+    $queue = @(); $chains = @(); $featureGroup = @(); $roleQueue = @(); $stop = @(); $notStop = @(); $pipeline = @()
+    $columnsRoles = Get-FlowRoles
     # dove sta ogni card nella kanban, per le catene
-    $dove = @{}
-    foreach ($s in $inCorso) { $dove["$($s.Id)"] = "$($s.Ruolo) al lavoro" }
+    $where = @{}
+    foreach ($s in $inProgress) { $where["$($s.Id)"] = "$($s.Role) al lavoro" }
     # una sessione con un ruolo che non e una colonna non sparisce: sta in Pipeline, col ruolo scritto
-    foreach ($s in @($inCorso | Where-Object { $_.Ruolo -notin $ruoliColonne })) {
-        $pipeline += [pscustomobject]@{ Id = $s.Id; UrlCard = $s.UrlCard; Titolo = $s.Titolo; Stato = $s.StatoAdo; Chiave = (Get-ChiaveStato $Stati ([string]$s.StatoAdo)); Testo = "sessione di $($s.Ruolo)"; Pr = $s.Pr }
-        $dove["$($s.Id)"] = 'pipeline'
+    foreach ($s in @($inProgress | Where-Object { $_.Role -notin $columnsRoles })) {
+        $pipeline += [pscustomobject]@{ Id = $s.Id; UrlCard = $s.UrlCard; Title = $s.Title; State = $s.AdoState; Key = (Get-StateKey $States ([string]$s.AdoState)); Text = "sessione di $($s.Role)"; Pr = $s.Pr }
+        $where["$($s.Id)"] = 'pipeline'
     }
-    if (-not $ErroreAdo) {
+    if (-not $AdoError) {
         # una card che nel frattempo ha aperto una sessione e gia fra quelle in corso
-        $righe = @($Dati.Coda | Where-Object { $_.Id -notin $conSessione })
-        $coda = @(foreach ($r in $righe) {
+        $lines = @($Data.Queue | Where-Object { $_.Id -notin $withSession })
+        $queue = @(foreach ($r in $lines) {
             [pscustomobject]@{
-                Id = $r.Id; UrlCard = (Get-UrlCardVista $r.Id); Titolo = $r.Titolo; Stato = $r.Stato; Chiave = (Get-ChiaveStato $Stati ([string]$r.Stato)); Tipo = (Get-TipoCoda $r); Ruolo = $r.Ruolo; Testo = (Get-TestoCoda $r)
-                Avanzamento = $r.Avanzamento; Pr = $r.Pr; Predecessori = @(@($r.Predecessori) | ForEach-Object { [int]$_.Id })
+                Id = $r.Id; UrlCard = (Get-DashboardCardUrl $r.Id); Title = $r.Title; State = $r.State; Key = (Get-StateKey $States ([string]$r.State)); Type = (Get-QueueType $r); Role = $r.Role; Text = (Get-QueueText $r)
+                Progress = $r.Progress; Pr = $r.Pr; Predecessors = @(@($r.Predecessors) | ForEach-Object { [int]$_.Id })
             }
         })
 
         # La kanban: ogni card finisce in un posto solo. Prima l'operatore, poi la coda del ruolo, poi la pipeline.
-        $chiusureInBozza = @{}
-        foreach ($r in $righe) {
-            $att = $r.Attivita
-            $attese = @(Get-AttesePredecessori $Stati $r)
+        $closingsInDraft = @{}
+        foreach ($r in $lines) {
+            $activity = $r.Activity
+            $holds = @(Get-PredecessorHolds $States $r)
             # una predecessora ferma su una persona (Draft, New senza tag, rimossa) e una cosa da sbloccare, come un on-hold
-            if (-not $att -and @($attese | Where-Object { $_.Gesto }).Count -gt 0) {
-                $att = [pscustomobject]@{ Attivita = 'sblocca'; Testo = 'aspetta le card precedenti, ferme su una persona'; Ferma = $true }
+            if (-not $activity -and @($holds | Where-Object { $_.ManualAction }).Count -gt 0) {
+                $activity = [pscustomobject]@{ Activity = 'sblocca'; Text = 'aspetta le card precedenti, ferme su una persona'; Stops = $true }
             }
             # D52: la card di chiusura in Draft non e fra le card attive (nessuno la legge): lo dice una sorella In feature branch, con il motivo
             # chiusuraInBozza di Decisioni. La voce per l'operatore e una sola per card di chiusura, qualunque sia il numero di sorelle che lo dicono.
-            $mc = $r.Motivo
-            if ($mc -and (Get-Campo $mc 'Tipo') -eq 'chiusuraInBozza' -and -not $chiusureInBozza.ContainsKey("$(Get-Campo $mc 'Chiusura')")) {
-                $idChiusura = [int](Get-Campo $mc 'Chiusura')
-                $fc = Get-Campo $r 'Funzionalita'
-                $statoChiusura = [string](Get-Campo $fc 'StatoChiusura')
-                $chiusureInBozza["$idChiusura"] = $true
-                $fermano += [pscustomobject]@{ Id = $idChiusura; UrlCard = (Get-UrlCardVista $idChiusura); Titolo = [string](Get-Campo $fc 'TitoloChiusura'); Attivita = 'sblocca'; Verbo = $script:VerbiAttivita['sblocca']
-                    Fase = (Get-FaseFlusso $Stati ([pscustomobject]@{ Stato = $statoChiusura })); Stato = $statoChiusura; Chiave = (Get-ChiaveStato $Stati $statoChiusura)
-                    Testo = (Format-MotivoCoda $mc); Pr = $null; Aspetta = @(); Gesto = [string](Get-Campo $mc 'Gesto') }
-                $dove["$idChiusura"] = "tocca a te: $($script:VerbiAttivita['sblocca'])"
+            $mc = $r.Reason
+            if ($mc -and (Get-Field $mc 'Type') -eq 'chiusuraInBozza' -and -not $closingsInDraft.ContainsKey("$(Get-Field $mc 'Closing')")) {
+                $closingId = [int](Get-Field $mc 'Closing')
+                $fc = Get-Field $r 'FeatureGroup'
+                $closingState = [string](Get-Field $fc 'ClosingState')
+                $closingsInDraft["$closingId"] = $true
+                $stop += [pscustomobject]@{ Id = $closingId; UrlCard = (Get-DashboardCardUrl $closingId); Title = [string](Get-Field $fc 'ClosingTitle'); Activity = 'sblocca'; Verb = $script:ActivityVerbs['sblocca']
+                    Phase = (Get-FlowPhase $States ([pscustomobject]@{ State = $closingState })); State = $closingState; Key = (Get-StateKey $States $closingState)
+                    Text = (Format-QueueReason $mc); Pr = $null; Wait = @(); ManualAction = [string](Get-Field $mc 'ManualAction') }
+                $where["$closingId"] = "tocca a te: $($script:ActivityVerbs['sblocca'])"
             }
-            if ($att) {
-                $verbo = $script:VerbiAttivita["$($att.Attivita)"]
-                $testo = if ($att.Attivita -eq 'rispondi' -and $r.Domanda) { $r.Domanda } else { $att.Testo }
-                $voce = [pscustomobject]@{ Id = $r.Id; UrlCard = (Get-UrlCardVista $r.Id); Titolo = $r.Titolo; Attivita = $att.Attivita; Verbo = $verbo; Fase = (Get-FaseFlusso $Stati $r); Stato = $r.Stato; Chiave = (Get-ChiaveStato $Stati ([string]$r.Stato)); Testo = $testo; Pr = $r.Pr; Aspetta = $attese; Gesto = $null; InAttesa = (@($Dati.InAttesa) -contains [int]$r.Id) }
-                if ($att.Ferma) { $fermano += $voce } else { $nonFermano += $voce }
-                $dove["$($r.Id)"] = "tocca a te: $verbo"
+            if ($activity) {
+                $verb = $script:ActivityVerbs["$($activity.Activity)"]
+                $text = if ($activity.Activity -eq 'rispondi' -and $r.Question) { $r.Question } else { $activity.Text }
+                $areaEntry = [pscustomobject]@{ Id = $r.Id; UrlCard = (Get-DashboardCardUrl $r.Id); Title = $r.Title; Activity = $activity.Activity; Verb = $verb; Phase = (Get-FlowPhase $States $r); State = $r.State; Key = (Get-StateKey $States ([string]$r.State)); Text = $text; Pr = $r.Pr; Wait = $holds; ManualAction = $null; OnHold = (@($Data.OnHold) -contains [int]$r.Id); WhatToDo = @(Get-Field $r 'WhatToDo') }
+                if ($activity.Stops) { $stop += $areaEntry } else { $notStop += $areaEntry }
+                $where["$($r.Id)"] = "tocca a te: $verb"
             }
-            elseif ($r.Ruolo -and -not $r.Errore -and $r.Ruolo -in $ruoliColonne) {
-                $testo = if ($r.Motivo) { Format-MotivoCoda $r.Motivo } else { 'parte al prossimo giro' }
-                $codaRuolo += [pscustomobject]@{ Id = $r.Id; UrlCard = (Get-UrlCardVista $r.Id); Titolo = $r.Titolo; Stato = $r.Stato; Chiave = (Get-ChiaveStato $Stati ([string]$r.Stato)); Ruolo = $r.Ruolo; Testo = $testo; Avanzamento = $r.Avanzamento; Pr = $r.Pr; Aspetta = $attese }
-                $dove["$($r.Id)"] = "in coda per $($r.Ruolo)"
+            elseif ($r.Role -and -not $r.Error -and $r.Role -in $columnsRoles) {
+                $text = if ($r.Reason) { Format-QueueReason $r.Reason } else { 'parte al prossimo giro' }
+                $roleQueue += [pscustomobject]@{ Id = $r.Id; UrlCard = (Get-DashboardCardUrl $r.Id); Title = $r.Title; State = $r.State; Key = (Get-StateKey $States ([string]$r.State)); Role = $r.Role; Text = $text; Progress = $r.Progress; Pr = $r.Pr; Wait = $holds }
+                $where["$($r.Id)"] = "in coda per $($r.Role)"
             }
             else {
                 # nessun agente la prende e non tocca a te: aspetta una pipeline, un blocco senza ruolo o un ruolo fuori elenco
-                $testo = if ($r.Errore) { "non letta: $($r.Errore)" }
-                    elseif ($r.Ruolo) { "$($r.Ruolo): $(if ($r.Motivo) { Format-MotivoCoda $r.Motivo } else { 'parte al prossimo giro' })" }
-                    elseif ($r.Motivo) { Format-MotivoCoda $r.Motivo }
+                $text = if ($r.Error) { "non letta: $($r.Error)" }
+                    elseif ($r.Role) { "$($r.Role): $(if ($r.Reason) { Format-QueueReason $r.Reason } else { 'parte al prossimo giro' })" }
+                    elseif ($r.Reason) { Format-QueueReason $r.Reason }
                     else { $null }
-                $pipeline += [pscustomobject]@{ Id = $r.Id; UrlCard = (Get-UrlCardVista $r.Id); Titolo = $r.Titolo; Stato = $r.Stato; Chiave = (Get-ChiaveStato $Stati ([string]$r.Stato)); Testo = $testo; Pr = $r.Pr; Aspetta = $attese }
-                $dove["$($r.Id)"] = 'pipeline'
+                $pipeline += [pscustomobject]@{ Id = $r.Id; UrlCard = (Get-DashboardCardUrl $r.Id); Title = $r.Title; State = $r.State; Key = (Get-StateKey $States ([string]$r.State)); Text = $text; Pr = $r.Pr; Wait = $holds }
+                $where["$($r.Id)"] = 'pipeline'
             }
         }
-        $catene = @(Get-CateneVista $Dati.Collegamenti $Dati $Stati $conSessione $dove $Stato)
-        $funzionalita = @(Get-FunzionalitaVista @(Get-Campo $Dati 'Funzionalita') $Dati $Stati $dove)
+        $chains = @(Get-DashboardChains $Data.Links $Data $States $withSession $where $State)
+        $featureGroup = @(Get-DashboardFeatureGroup @(Get-Field $Data 'FeatureGroup') $Data $States $where)
     }
-    $agenti = @(foreach ($ruolo in $ruoliColonne) {
+    $agents = @(foreach ($role in $columnsRoles) {
         [pscustomobject]@{
-            Ruolo = $ruolo
-            Sessioni = @($inCorso | Where-Object { $_.Ruolo -eq $ruolo })
-            Coda = @($codaRuolo | Where-Object { $_.Ruolo -eq $ruolo })
+            Role = $role
+            Sessions = @($inProgress | Where-Object { $_.Role -eq $role })
+            Queue = @($roleQueue | Where-Object { $_.Role -eq $role })
             Brief = $null   # il nome della pagina del brief: lo mette il ciclo se l'ha scritta
         }
     })
-    $apprendimento = $null
-    if ($ConApprendimento) {
-        $riassunto = $null; $erroreRegistro = ''
-        $chiave = '{0}|{1:yyyy-MM-dd}|{2}' -f (Get-ImprontaRegistroApprendimento -CartellaDati $CartellaDati), (Get-Date).ToUniversalTime(), $(if ($LetturaLezioni) { ([datetime]$LetturaLezioni).Ticks } else { '' })
-        $calcola = { param($cartella, $conosciute) Get-RiassuntoApprendimento -Righe @(Get-RigheApprendimento -CartellaDati $cartella) -LezioniConosciute $conosciute }
-        try { $riassunto = Get-RiassuntoDallaCache $script:CacheRiassunto $chiave $calcola @($CartellaDati, $Conosciute) }
-        catch { $erroreRegistro = $_.Exception.Message; $riassunto = Get-RiassuntoApprendimento -Righe @() }
-        $apprendimento = [pscustomobject]@{ Settimane = $riassunto.Settimane; Finestra = $riassunto.Finestra; Righe = $riassunto.Righe; Evitati = $riassunto.Evitati; ErroreRegistro = $erroreRegistro; Lezioni = $Lezioni; Stabili = $Stabili; ErroreLezioni = $ErroreLezioni; LetturaLezioni = $LetturaLezioni }
+    $learning = $null
+    if ($WithLearning) {
+        $digest = $null; $logError = ''
+        $key = '{0}|{1:yyyy-MM-dd}|{2}' -f (Get-LearningLogFingerprint -DataFolder $DataFolder), (Get-Date).ToUniversalTime(), $(if ($LessonsReading) { ([datetime]$LessonsReading).Ticks } else { '' })
+        $compute = { param($folder, $known) Get-LearningDigest -Lines @(Get-LearningLines -DataFolder $folder) -KnownLessons $known }
+        try { $digest = Get-DigestFromCache $script:DigestCache $key $compute @($DataFolder, $Known) }
+        catch { $logError = $_.Exception.Message; $digest = Get-LearningDigest -Lines @() }
+        $learning = [pscustomobject]@{ Weeks = $digest.Weeks; Window = $digest.Window; Lines = $digest.Lines; Avoided = $digest.Avoided; LogError = $logError; Lessons = $Lessons; Stable = $Stable; LessonsError = $LessonsError; LessonsReading = $LessonsReading }
     }
-    $giro = Get-DatiGiro
+    $cycle = Get-CycleData
     [pscustomobject]@{
-        Generata = Get-Date; ErroreAdo = $ErroreAdo; InCorso = $inCorso; Coda = $coda; Catene = $catene; Funzionalita = $funzionalita
-        Agenti = $agenti; Operatore = [pscustomobject]@{ Fermano = $fermano; NonFermano = $nonFermano }; Pipeline = $pipeline
-        Supervisore = (Get-DatiSupervisore); Suite = (Get-DatiSuite)
-        UltimoGiro = $giro.Ultimo; ProssimoGiro = $giro.Prossimo; ProssimoGiroIso = $giro.ProssimoIso
-        BuildAdo = $Build; ErroreBuild = $ErroreBuild; UrlPullRequest = ((Get-AdoUrlOrganizzazione) + '/_pulls'); Apprendimento = $apprendimento
+        Generated = Get-Date; AdoError = $AdoError; InProgress = $inProgress; Queue = $queue; Chains = $chains; FeatureGroup = $featureGroup
+        Priority = @(if ($Data -and $Data.PSObject.Properties['Priority']) { $Data.Priority })
+        Agents = $agents; Operator = [pscustomobject]@{ Stop = $stop; NotStop = $notStop }; Pipeline = $pipeline
+        Supervisor = (Get-SupervisorData); Suite = (Get-SuiteData)
+        # D60: la pausa di tutto il sistema (impostazioni.json); se il file non si legge la pagina non la dice
+        SystemInPause = $(try { [bool](Get-Settings $DataFolder).Pause } catch { $false })
+        LastCycle = $cycle.Last; NextCycle = $cycle.Next; NextCycleIso = $cycle.NextIso
+        BuildAdo = $Build; BuildError = $BuildError; UrlPullRequest = ((Get-AdoOrganizationUrl) + '/_pulls'); Learning = $learning
     }
 }
 
 # ---- il testo nel terminale --------------------------------------------------------------------------------------
 
-function Get-RigheInCorso($Modello) {
-    foreach ($s in @($Modello.InCorso)) {
-        $titolo = if ($s.Titolo) { " $($s.Titolo)" } else { '' }
+function Get-InProgressLines($Model) {
+    foreach ($s in @($Model.InProgress)) {
+        $title = if ($s.Title) { " $($s.Title)" } else { '' }
         $repo = if ($s.Repo) { " [$($s.Repo)]" } else { '' }
-        "#$($s.Id)$titolo$repo"
-        $parti = [System.Collections.Generic.List[string]]::new()
-        $parti.Add($s.Ruolo)
+        "#$($s.Id)$title$repo"
+        $parts = [System.Collections.Generic.List[string]]::new()
+        $parts.Add($s.Role)
         if ($s.Task) {
-            $tt = if ($s.TitoloTask) { " `"$($s.TitoloTask)`"" } else { '' }
-            $parti.Add("task $($s.Task)$tt")
+            $tt = if ($s.TaskTitle) { " `"$($s.TaskTitle)`"" } else { '' }
+            $parts.Add("task $($s.Task)$tt")
         }
-        if ($null -ne $s.Minuti) { $parti.Add("$($s.Minuti) min") }
-        $parti.Add($(if ($s.Viva) { 'processo vivo' } else { 'processo non attivo' }))
-        if ($s.TokenTesto) { $parti.Add($s.TokenTesto) }
-        '    ' + ($parti -join ', ')
-        foreach ($a in $s.Azioni) { "    - $a" }
+        if ($null -ne $s.Minutes) { $parts.Add("$($s.Minutes) min") }
+        $parts.Add($(if ($s.Alive) { 'processo vivo' } else { 'processo non attivo' }))
+        if ($s.TokenText) { $parts.Add($s.TokenText) }
+        '    ' + ($parts -join ', ')
+        foreach ($a in $s.Actions) { "    - $a" }
     }
 }
 
-function Get-TestoVista($Modello) {
-    $righe = [System.Collections.Generic.List[string]]::new()
-    $inCorso = @(Get-RigheInCorso $Modello)
-    $righe.Add("== In corso ($(@($Modello.InCorso).Count)) ==")
-    if ($inCorso.Count -eq 0) { $righe.Add('(nessuna sessione aperta)') } else { $righe.AddRange([string[]]$inCorso) }
-    $righe.Add('')
+function Get-DashboardText($Model) {
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $inProgress = @(Get-InProgressLines $Model)
+    $lines.Add("== In corso ($(@($Model.InProgress).Count)) ==")
+    if ($inProgress.Count -eq 0) { $lines.Add('(nessuna sessione aperta)') } else { $lines.AddRange([string[]]$inProgress) }
+    $lines.Add('')
 
-    if ($Modello.ErroreAdo) {
-        $righe.Add("ATTENZIONE: Azure DevOps non risponde ($($Modello.ErroreAdo)): le card in coda e da fare non si vedono, resta la parte locale.")
-        $righe.Add('')
+    if ($Model.AdoError) {
+        $lines.Add("ATTENZIONE: Azure DevOps non risponde ($($Model.AdoError)): le card in coda e da fare non si vedono, resta la parte locale.")
+        $lines.Add('')
     }
     else {
-        $righe.Add("== In coda / ferme ($(@($Modello.Coda).Count)) ==")
-        if (@($Modello.Coda).Count -eq 0) { $righe.Add('(nessuna)') }
-        foreach ($r in @($Modello.Coda)) {
-            $ruolo = if ($r.Ruolo) { " $([char]0x2192) $($r.Ruolo)" } else { '' }
-            $righe.Add("#$($r.Id) $($r.Titolo) ($($r.Stato))${ruolo}: $($r.Testo)")
+        $lines.Add("== In coda / ferme ($(@($Model.Queue).Count)) ==")
+        if (@($Model.Queue).Count -eq 0) { $lines.Add('(nessuna)') }
+        foreach ($r in @($Model.Queue)) {
+            $role = if ($r.Role) { " $([char]0x2192) $($r.Role)" } else { '' }
+            $lines.Add("#$($r.Id) $($r.Title) ($($r.State))${role}: $($r.Text)")
         }
-        $righe.Add('')
+        $lines.Add('')
 
-        $fare = @(@($Modello.Operatore.Fermano) + @($Modello.Operatore.NonFermano))
-        $righe.Add("== Da fare tu ($($fare.Count)) ==")
-        if ($fare.Count -eq 0) { $righe.Add('(niente)') }
-        foreach ($f in $fare) { $righe.Add("#$($f.Id) $($f.Titolo): $($f.Verbo) - $($f.Testo)") }
-        $righe.Add('')
+        $do = @(@($Model.Operator.Stop) + @($Model.Operator.NotStop))
+        $lines.Add("== Da fare tu ($($do.Count)) ==")
+        if ($do.Count -eq 0) { $lines.Add('(niente)') }
+        foreach ($f in $do) { $lines.Add("#$($f.Id) $($f.Title): $($f.Verb) - $($f.Text)") }
+        $lines.Add('')
     }
-    $righe.Add("Ultimo giro dello smistatore: $($Modello.UltimoGiro) | prossimo giro: $($Modello.ProssimoGiro)")
-    $sup = $Modello.Supervisore
-    if ($sup.Letto) {
-        $urgenti = @($sup.Problemi | Where-Object { $_.Urgente }).Count
-        $righe.Add("Ultimo giro del supervisore: $($sup.Ultimo) | prossimo giro: $($sup.Prossimo) | problemi aperti: $(@($sup.Problemi).Count) ($urgenti urgenti) | diagnosi in corso: $(@($sup.Diagnosi).Count)")
+    $lines.Add("Ultimo giro dello smistatore: $($Model.LastCycle) | prossimo giro: $($Model.NextCycle)")
+    $supervisor = $Model.Supervisor
+    if ($supervisor.Read) {
+        $urgent = @($supervisor.Problems | Where-Object { $_.Urgent }).Count
+        $lines.Add("Ultimo giro del supervisore: $($supervisor.Last) | prossimo giro: $($supervisor.Next) | problemi aperti: $(@($supervisor.Problems).Count) ($urgent urgenti) | diagnosi in corso: $(@($supervisor.Diagnosis).Count)")
     }
-    else { $righe.Add("Ultimo giro del supervisore: stato non leggibile | prossimo giro: $($sup.Prossimo)") }
-    if ($Modello.PSObject.Properties['Suite'] -and $Modello.Suite.Letto) {
-        $s = $Modello.Suite
-        $righe.Add("Suite: installata $($s.Installata) | disponibile $(if ($s.Disponibile) { $s.Disponibile } else { 'nessuna' }) | ultimo controllo $($s.UltimoControllo) | automatico $(if ($s.Automatico) { 'acceso' } else { 'spento' }) | $($s.Stato)")
+    else { $lines.Add("Ultimo giro del supervisore: stato non leggibile | prossimo giro: $($supervisor.Next)") }
+    if ($Model.PSObject.Properties['Suite'] -and $Model.Suite.Read) {
+        $s = $Model.Suite
+        $lines.Add("Suite: installata $($s.Installed) | disponibile $(if ($s.Available) { $s.Available } else { 'nessuna' }) | ultimo controllo $($s.LastCheck) | automatico $(if ($s.Automatic) { 'acceso' } else { 'spento' }) | $($s.State)")
     }
-    $righe
+    $lines
 }
 
 # ---- la pagina HTML ----------------------------------------------------------------------------------------------
 
 # Scrive in un file temporaneo accanto alla destinazione e lo rinomina: il browser legge la pagina vecchia o la nuova.
-function Save-PaginaHtml([string]$Percorso, [string]$Testo) {
-    $dir = Split-Path -Parent $Percorso
+function Save-HtmlPage([string]$Path, [string]$Text) {
+    $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
-    $tmp = "$Percorso.$([guid]::NewGuid().ToString('N')).tmp"
+    $tmp = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
     try {
-        [IO.File]::WriteAllText($tmp, $Testo, [Text.UTF8Encoding]::new($false))
-        [IO.File]::Move($tmp, $Percorso, $true)
+        [IO.File]::WriteAllText($tmp, $Text, [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($tmp, $Path, $true)
     }
     finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }
 }
@@ -640,22 +683,22 @@ function Save-PaginaHtml([string]$Percorso, [string]$Testo) {
 # Le pagine dello stream: una per sessione in corso, piu un ultimo disegno "sessione finita" per quelle uscite dal modello dopo
 # il disegno precedente ($Precedenti ricorda l'ultima scheda vista di ciascuna). Il nome del file viene dall'id della sessione:
 # se non e un nome sicuro la pagina non si scrive.
-function Write-PagineSessioni($Modello, [string]$Cartella, [int]$Secondi, [hashtable]$Precedenti) {
-    $ora = @{}
-    foreach ($s in @($Modello.InCorso)) { if ("$($s.SessioneId)" -match '^[\w.-]+$') { $ora[[string]$s.SessioneId] = $s } }
-    foreach ($id in @($Precedenti.Keys | Where-Object { -not $ora.ContainsKey($_) })) {
-        $ev = Get-EventiSessione -Id $id -CartellaDati $CartellaDati
-        Save-PaginaHtml (Join-Path $Cartella "sessione-$id.html") (New-PaginaSessione $Precedenti[$id] $ev.Eventi $ev.Saltati $true $Secondi)
-        $Precedenti.Remove($id)
+function Write-SessionsPages($Model, [string]$Folder, [int]$Seconds, [hashtable]$Previous) {
+    $time = @{}
+    foreach ($s in @($Model.InProgress)) { if ("$($s.SessionId)" -match '^[\w.-]+$') { $time[[string]$s.SessionId] = $s } }
+    foreach ($id in @($Previous.Keys | Where-Object { -not $time.ContainsKey($_) })) {
+        $ev = Get-SessionEvents -Id $id -DataFolder $DataFolder
+        Save-HtmlPage (Join-Path $Folder "sessione-$id.html") (New-SessionPage $Previous[$id] $ev.Events $ev.Skipped $true $Seconds)
+        $Previous.Remove($id)
     }
-    foreach ($id in $ora.Keys) {
-        $ev = Get-EventiSessione -Id $id -CartellaDati $CartellaDati
-        Save-PaginaHtml (Join-Path $Cartella "sessione-$id.html") (New-PaginaSessione $ora[$id] $ev.Eventi $ev.Saltati $false $Secondi)
-        $Precedenti[$id] = $ora[$id]
+    foreach ($id in $time.Keys) {
+        $ev = Get-SessionEvents -Id $id -DataFolder $DataFolder
+        Save-HtmlPage (Join-Path $Folder "sessione-$id.html") (New-SessionPage $time[$id] $ev.Events $ev.Skipped $false $Seconds)
+        $Previous[$id] = $time[$id]
     }
     # Le pagine delle sessioni finite restano a lungo ma non per sempre: sono file della vista, non dati dello smistatore.
-    $limite = (Get-Date).AddDays(-7)
-    foreach ($f in @(Get-ChildItem -LiteralPath $Cartella -File -Filter 'sessione-*.html' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $limite })) {
+    $limit = (Get-Date).AddDays(-7)
+    foreach ($f in @(Get-ChildItem -LiteralPath $Folder -File -Filter 'sessione-*.html' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $limit })) {
         Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
     }
 }
@@ -663,163 +706,182 @@ function Write-PagineSessioni($Modello, [string]$Cartella, [int]$Secondi, [hasht
 # Le pagine dei brief: una per ruolo, dal file indicato da `brief` in ruoli.json (nella radice da cui gira la vista). Ritorna
 # i ruoli con la pagina pronta (ruolo -> nome del file). Un brief che non c'e o non si converte non ha pagina ne link: nessun
 # errore, la vista va avanti. La pagina si riscrive solo se manca o se il file e piu recente.
-function Write-PagineBrief($Cfg, [string]$Radice, [string]$Cartella) {
-    $pronte = @{}
-    foreach ($r in $Cfg.Ruoli.PSObject.Properties) {
-        $ruolo = [string]$r.Name
-        if ($ruolo -notmatch '^[\w.-]+$') { continue }
+function Write-BriefPages($Cfg, [string]$Root, [string]$Folder) {
+    $ready = @{}
+    foreach ($r in $Cfg.Roles.PSObject.Properties) {
+        $role = [string]$r.Name
+        if ($role -notmatch '^[\w.-]+$') { continue }
         try {
-            $sorgente = Join-Path $Radice ([string]$r.Value.brief)
-            $nome = "brief-$ruolo.html"
-            $pagina = Join-Path $Cartella $nome
-            $file = Get-Item -LiteralPath $sorgente -ErrorAction Stop
+            $source = Join-Path $Root ([string]$r.Value.brief)
+            $name = "brief-$role.html"
+            $page = Join-Path $Folder $name
+            $file = Get-Item -LiteralPath $source -ErrorAction Stop
             if ($file -isnot [IO.FileInfo]) { continue }
-            if (-not (Test-Path -LiteralPath $pagina) -or $file.LastWriteTimeUtc -gt (Get-Item -LiteralPath $pagina).LastWriteTimeUtc) {
+            if (-not (Test-Path -LiteralPath $page) -or $file.LastWriteTimeUtc -gt (Get-Item -LiteralPath $page).LastWriteTimeUtc) {
                 $md = ConvertFrom-Markdown -LiteralPath $file.FullName -ErrorAction Stop
-                Save-PaginaHtml $pagina (New-PaginaBrief (Get-TitoloRuolo $ruolo) ([string]$r.Value.brief) $md.Html)
+                Save-HtmlPage $page (New-BriefPage (Get-RoleTitle $role) ([string]$r.Value.brief) $md.Html)
             }
-            $pronte[$ruolo] = $nome
+            $ready[$role] = $name
         }
         catch { }
     }
-    $pronte
+    $ready
 }
 
 # ---- il ciclo ----------------------------------------------------------------------------------------------------
 
-$cfg = Get-Config -Radice $Radice -CartellaDati $CartellaDati
-$PercorsoHtml = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PercorsoHtml)
-$dati = $null; $erroreAdo = $null; $letturaAdo = $null; $build = $null; $erroreBuild = ''; $letturaBuild = $null; $tentativoBuild = $null; $lezioni = $null; $conosciute = $null; $stabili = $null; $erroreLezioni = ''; $letturaLezioni = $null; $tentativoLezioni = $null; $primoDisegno = $true; $script:CacheRiassunto = @{}; $paginePrecedenti = @{}
-$codiceAttesa = $null
-$stato = $null; $erroreStato = $null
+$cfg = Get-Config -Root $Root -DataFolder $DataFolder
+$HtmlPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($HtmlPath)
+$data = $null; $adoError = $null; $adoReading = $null; $build = $null; $buildError = ''; $buildReading = $null; $buildAttempt = $null; $lessons = $null; $known = $null; $stable = $null; $lessonsError = ''; $lessonsReading = $null; $lessonsAttempt = $null; $firstDrawing = $true; $script:DigestCache = @{}; $previousPages = @{}
+$holdCode = $null
+$state = $null; $stateError = $null
 # Il server locale solo con -Html -Segui: il token nasce qui, a ogni avvio del processo (anche dopo un riavvio per codice cambiato).
 # Se la porta e occupata o la pagina non si chiama vista.html la vista va avanti da file, senza pulsante.
-$server = $null; $tokenVista = ''
-if ($Html -and $Segui) {
-    if ((Split-Path -Leaf $PercorsoHtml) -ne 'vista.html') {
-        Write-Host "ATTENZIONE: il server serve vista.html e la pagina si chiama $(Split-Path -Leaf $PercorsoHtml): niente server, pagina da file."
+$server = $null; $dashboardToken = ''
+if ($Html -and $Follow) {
+    if ((Split-Path -Leaf $HtmlPath) -ne 'vista.html') {
+        Write-Host "ATTENZIONE: il server serve vista.html e la pagina si chiama $(Split-Path -Leaf $HtmlPath): niente server, pagina da file."
     }
     else {
         try {
-            $tokenVista = New-TokenVista
-            $tagAttesa = [string]$cfg.Stati.tagAttesa
-            $server = Start-ServerVista $Porta (Split-Path -Parent $PercorsoHtml) $tokenVista { Start-GiroPianificato } -TogliAttesa { param($Id) [void](Set-AdoCard -Id $Id -TogliTag @($tagAttesa)) }.GetNewClosure() -ImpostaSoglia {
+            $dashboardToken = New-DashboardToken
+            $tagOnHold = [string]$cfg.States.tagOnHold
+            $pauseTag = [string]$cfg.States.tagPaused
+            $server = Start-DashboardServer $Port (Split-Path -Parent $HtmlPath) $dashboardToken { Start-ScheduledCycle } -RemoveHold { param($Id) [void](Set-AdoCard -Id $Id -RemoveTag @($tagOnHold)) }.GetNewClosure() -SetThreshold {
                 # POST /soglia: la regola e in Decisioni (Get-OverrideSogliaQuota), qui solo i file
-                param($Parametri)
-                $r = Get-OverrideSogliaQuota $Parametri (Get-Quota -Percorso $script:PercorsoQuota) (Get-SogliaQuota -Percorso $script:PercorsoSoglia) (Get-Adesso)
-                if ($r.Esito -eq 'ok') {
-                    if ($null -eq $r.Override) { Remove-SogliaQuota -Percorso $script:PercorsoSoglia } else { Save-SogliaQuota -Override $r.Override -Percorso $script:PercorsoSoglia }
+                param($Parameters)
+                $r = Get-QuotaThresholdOverride $Parameters (Get-Quota -Path $script:QuotaPath) (Get-QuotaThreshold -Path $script:ThresholdPath) (Get-Now)
+                if ($r.Outcome -eq 'ok') {
+                    if ($null -eq $r.Override) { Remove-QuotaThreshold -Path $script:ThresholdPath } else { Save-QuotaThreshold -Override $r.Override -Path $script:ThresholdPath }
                 }
                 $r
-            } -AggiornaSuite {
+            } -UpdateSuite {
                 # POST /aggiorna-suite (D53): la vista non aggiorna, scrive la richiesta e fa partire il supervisore, che e chi aggiorna
-                Write-RichiestaAggiornamento -CartellaDati $script:CartellaDati
-                $s = Start-SupervisorePianificato
-                if ($s.Esito -eq 'errore') { @{ Esito = 'errore'; Messaggio = "richiesta scritta, ma il supervisore non parte: $($s.Messaggio)" } }
-                elseif ($s.Esito -eq 'inEsecuzione') { @{ Esito = 'ok'; Messaggio = 'richiesta inviata: il supervisore sta girando, la legge al giro dopo' } }
-                else { @{ Esito = 'ok'; Messaggio = 'richiesta inviata: il supervisore parte adesso' } }
-            } -ImpostaAutomatico {
+                Write-UpdateRequest -DataFolder $script:DataFolder
+                $s = Start-ScheduledSupervisor
+                if ($s.Outcome -eq 'errore') { @{ Outcome = 'errore'; Message = "richiesta scritta, ma il supervisore non parte: $($s.Message)" } }
+                elseif ($s.Outcome -eq 'inEsecuzione') { @{ Outcome = 'ok'; Message = 'richiesta inviata: il supervisore sta girando, la legge al giro dopo' } }
+                else { @{ Outcome = 'ok'; Message = 'richiesta inviata: il supervisore parte adesso' } }
+            } -SetOrder {
+                # POST /ordine (D60): la regola dell'ordine e in Decisioni (Get-RankRiordino), qui le scritture. Si rilegge la lista: la pagina
+                # puo essere vecchia, e l'ordine si calcola su quello di adesso.
+                param($Id, $Dopo)
+                $written = @(Get-ReorderRank @(Get-OpenAdoFeatures) $Id $Dopo)
+                foreach ($w in $written) { Set-AdoRank -Id $w.Id -Rank $w.Rank }
+                @{ Outcome = 'ok'; Message = $(if ($Dopo -eq 0) { "Feature $Id in cima" } else { "Feature $Id spostata dopo la $Dopo" }) }
+            } -SetPause {
+                # POST /pausa (D60): il tag di pausa sulla Feature; lo smistatore lo legge al giro dopo
+                param($Id, $Activate)
+                if ($Activate) { [void](Set-AdoCard -Id $Id -AddTag @($pauseTag)); @{ Outcome = 'ok'; Message = "Feature $Id in pausa" } }
+                else { [void](Set-AdoCard -Id $Id -RemoveTag @($pauseTag)); @{ Outcome = 'ok'; Message = "Feature $Id ripresa" } }
+            }.GetNewClosure() -SetSystemPause {
+                # POST /pausa-sistema (D60): impostazioni.json, fuori dal repo; lo smistatore la legge a ogni giro
+                param($Active)
+                Set-Setting -Name 'systemPause' -Value ([bool]$Active) -DataFolder $script:DataFolder
+                @{ Outcome = 'ok'; Message = $(if ($Active) { 'sistema in pausa: nessuna card avanza, le sessioni in corso finiscono' } else { 'sistema ripartito' }) }
+            } -SetAutomatic {
                 # POST /automatico?attivo=0|1 (D53): impostazioni.json, fuori dal repo
-                param($Attivo)
-                Set-Impostazione -Nome 'aggiornamentoAutomatico' -Valore ([bool]$Attivo) -CartellaDati $script:CartellaDati
-                @{ Esito = 'ok'; Messaggio = $(if ($Attivo) { 'aggiornamento automatico acceso' } else { 'aggiornamento automatico spento' }) }
+                param($Active)
+                Set-Setting -Name 'automaticUpdate' -Value ([bool]$Active) -DataFolder $script:DataFolder
+                @{ Outcome = 'ok'; Message = $(if ($Active) { 'aggiornamento automatico acceso' } else { 'aggiornamento automatico spento' }) }
             }
         }
         catch {
-            $tokenVista = ''
-            Write-Host "ATTENZIONE: il server sulla porta $Porta non parte ($($_.Exception.Message)): niente pulsante, pagina da file."
+            $dashboardToken = ''
+            Write-Host "ATTENZIONE: il server sulla porta $Port non parte ($($_.Exception.Message)): niente pulsante, pagina da file."
         }
     }
 }
 try {
 do {
-    if ($Segui) {
-        $esito = Get-EsitoRiavvio $dateCodiceAvvio (Get-DateCodice $Radice) $codiceAttesa
-        $codiceAttesa = $esito.Cambio
-        if ($esito.Riavvia) {
+    if ($Follow) {
+        $outcome = Get-RestartOutcome $startupCodeDate (Get-CodeDate $Root) $holdCode
+        $holdCode = $outcome.Change
+        if ($outcome.Restart) {
             Write-Host 'Codice cambiato: la vista si riavvia'
             # la porta si libera prima di uscire: il figlio nuovo la riprende
-            Stop-ServerVista $server
+            Stop-DashboardServer $server
             # non si rilancia da solo (annida processi): esce col codice che il supervisore rilancia
-            exit (Get-CodiceRiavvio)
+            exit (Get-RestartCode)
         }
     }
     # stato.json si legge a ogni disegno; se lo smistatore lo sta riscrivendo e resta bloccato anche dopo i tentativi di Get-Stato,
     # la vista tiene quello letto al giro prima e non si ferma (lo dice una volta in console, non a ogni giro)
-    try { $stato = Get-Stato -Percorso $script:PercorsoStato; $erroreStato = $null }
+    try { $state = Get-State -Path $script:StatePath; $stateError = $null }
     catch {
-        if ($_.Exception.Message -ne $erroreStato) { Write-Host "ATTENZIONE: $($_.Exception.Message): resta lo stato letto prima" }
-        $erroreStato = $_.Exception.Message
-        if ($null -eq $stato) { $stato = @{} }
+        if ($_.Exception.Message -ne $stateError) { Write-Host "ATTENZIONE: $($_.Exception.Message): resta lo stato letto prima" }
+        $stateError = $_.Exception.Message
+        if ($null -eq $state) { $state = @{} }
     }
-    if ($null -eq $letturaAdo -or ((Get-Adesso) - $letturaAdo).TotalSeconds -ge $SecondiAdo) {
-        try { $dati = Get-DatiAdo $cfg $stato; $erroreAdo = $null }
-        catch { $dati = $null; $erroreAdo = $_.Exception.Message }
-        $letturaAdo = Get-Adesso
+    if ($null -eq $adoReading -or ((Get-Now) - $adoReading).TotalSeconds -ge $AdoSeconds) {
+        try { $data = Get-AdoData $cfg $state; $adoError = $null }
+        catch { $data = $null; $adoError = $_.Exception.Message }
+        $adoReading = Get-Now
         # la lista bianca di POST /togli-attesa e l'ultima lettura: se ADO non risponde e vuota
-        if ($server) { $server.Segnali.InAttesa = @(if ($dati) { $dati.InAttesa }) }
+        if ($server) { $server.Signals.OnHold = @(if ($data) { $data.OnHold }) }
+        if ($server) { $server.Signals.Feature = @(if ($data) { $data.Priority | ForEach-Object { [int]$_.Id } }) }
     }
     # le pipeline di tutti i progetti hanno la loro lettura, con lo stesso ritmo ma il proprio pulsante: se fallisce restano gli agenti,
     # e viceversa; l'ultima buona resta
-    if ($null -eq $tentativoBuild -or ((Get-Adesso) - $tentativoBuild).TotalSeconds -ge $SecondiAdo) {
-        try { $build = Get-AdoBuildPipeline; $erroreBuild = ''; $letturaBuild = Get-Date }
-        catch { $erroreBuild = $_.Exception.Message }
-        $tentativoBuild = Get-Adesso
+    if ($null -eq $buildAttempt -or ((Get-Now) - $buildAttempt).TotalSeconds -ge $AdoSeconds) {
+        try { $build = Get-AdoBuildPipeline; $buildError = ''; $buildReading = Get-Date }
+        catch { $buildError = $_.Exception.Message }
+        $buildAttempt = Get-Now
     }
     # le lezioni in prova (git e Azure DevOps, una lettura per ruolo e per repo) hanno il loro timer e si leggono solo per la pagina HTML;
     # con -Segui il primo disegno non le aspetta; se falliscono restano le ultime buone (o nessuna) e la sezione dice l'errore
-    $trascorsi = if ($null -eq $tentativoLezioni) { $null } else { ((Get-Adesso) - $tentativoLezioni).TotalSeconds }
-    if (Test-LeggiLezioniOra $Html.IsPresent $Segui.IsPresent $primoDisegno $trascorsi $SecondiMemoria) {
+    $elapsed = if ($null -eq $lessonsAttempt) { $null } else { ((Get-Now) - $lessonsAttempt).TotalSeconds }
+    if (Test-ReadLessonsNow $Html.IsPresent $Follow.IsPresent $firstDrawing $elapsed $MemorySeconds) {
         try {
-            $l = Get-LezioniInProvaVista $cfg $Radice
-            $lezioni = $l.Lezioni; $stabili = $l.Stabili; $conosciute = $l.Conosciute; $erroreLezioni = (@($l.Avvisi) -join '; '); $letturaLezioni = Get-Date
+            $l = Get-DashboardLessonsInTrial $cfg $Root
+            $lessons = $l.Lessons; $stable = $l.Stable; $known = $l.Known; $lessonsError = (@($l.Notices) -join '; '); $lessonsReading = Get-Date
         }
-        catch { $erroreLezioni = $_.Exception.Message }
-        $tentativoLezioni = Get-Adesso
+        catch { $lessonsError = $_.Exception.Message }
+        $lessonsAttempt = Get-Now
     }
-    $modello = Get-ModelloVista $stato $dati $erroreAdo $cfg.Stati $build $erroreBuild $lezioni $erroreLezioni $Html $conosciute $letturaLezioni $stabili
-    $modello | Add-Member LetturaBuild $letturaBuild; $modello | Add-Member SecondiAdo $SecondiAdo
+    $model = Get-DashboardModel $state $data $adoError $cfg.States $build $buildError $lessons $lessonsError $Html $known $lessonsReading $stable
+    $model | Add-Member BuildReading $buildReading; $model | Add-Member AdoSeconds $AdoSeconds
     # la quota (D51) si rilegge a ogni disegno: uso, soglia effettiva, bypass e blocco. Se non si legge la riga non c'e e la pagina va avanti.
-    $quotaVista = $null
-    $quotaLetta = $null
-    try { $quotaLetta = Get-Quota -Percorso $script:PercorsoQuota; $quotaVista = [pscustomobject](Get-RiepilogoQuota @{ Quota = $quotaLetta; Adesso = (Get-Adesso).ToString('o'); Limiti = $cfg.Limiti; OverrideQuota = (Get-SogliaQuota -Percorso $script:PercorsoSoglia) }) }
+    $dashboardQuota = $null
+    $readQuota = $null
+    try { $readQuota = Get-Quota -Path $script:QuotaPath; $dashboardQuota = [pscustomobject](Get-QuotaSummary @{ Quota = $readQuota; Now = (Get-Now).ToString('o'); Limits = $cfg.Limits; OverrideQuota = (Get-QuotaThreshold -Path $script:ThresholdPath) }) }
     catch { Write-Host "ATTENZIONE: la quota non si legge: $($_.Exception.Message)" }
-    $modello | Add-Member Quota $quotaVista
+    $model | Add-Member Quota $dashboardQuota
     if ($Html) {
-        $brief = Write-PagineBrief $cfg $Radice (Split-Path -Parent $PercorsoHtml)
-        foreach ($a in $modello.Agenti) { if ($brief.ContainsKey($a.Ruolo)) { $a.Brief = $brief[$a.Ruolo] } }
-        if ($brief.ContainsKey('supervisore')) { $modello.Supervisore.Brief = $brief['supervisore'] }
-        Save-PaginaHtml $PercorsoHtml (New-PaginaVista $modello $Secondi $tokenVista)
+        $brief = Write-BriefPages $cfg $Root (Split-Path -Parent $HtmlPath)
+        foreach ($a in $model.Agents) { if ($brief.ContainsKey($a.Role)) { $a.Brief = $brief[$a.Role] } }
+        if ($brief.ContainsKey('supervisore')) { $model.Supervisor.Brief = $brief['supervisore'] }
+        Save-HtmlPage $HtmlPath (New-DashboardPage $model $Seconds $dashboardToken)
         # l'ufficio legge gli stessi dati della vista: sessioni, coda, voci per Titolare, stato locale, quota e se lo smistatore gira.
         # ufficio.json e il dato, che la pagina rilegge da sola; ufficio.html porta lo stesso dato incorporato (per il primo disegno)
-        $ruoliUfficio = @($cfg.Ruoli.PSObject.Properties.Name | Where-Object { $_ -ne 'supervisore' })
-        $modelloUfficio = Get-ModelloUfficio -Ruoli $ruoliUfficio -Flusso (Get-RuoliFlusso) -InCorso $modello.InCorso -Coda $modello.Coda -Agenti $modello.Agenti `
-            -Operatore $modello.Operatore -Stato $stato -Adesso (Get-Adesso) -Quota (Get-QuotaPerUfficio $modello.Quota $quotaLetta) -ErroreAdo ([string]$modello.ErroreAdo) -Secondi $Secondi `
-            -Smistatore @{ InGiro = (Get-SmistatoreInGiro); Ultimo = $modello.UltimoGiro; Prossimo = $modello.ProssimoGiro }
-        $cartellaPagine = Split-Path -Parent $PercorsoHtml
-        Save-PaginaHtml (Join-Path $cartellaPagine 'ufficio.json') (ConvertTo-JsonUfficio $modelloUfficio)
-        Save-PaginaHtml (Join-Path $cartellaPagine 'ufficio.html') (New-PaginaUfficio $modelloUfficio)
-        Write-PagineSessioni $modello (Split-Path -Parent $PercorsoHtml) $Secondi $paginePrecedenti
-        if ($primoDisegno) {
-            Write-Host "Pagina scritta in $PercorsoHtml$(if ($Segui) { ", si aggiorna ogni $Secondi secondi" })"
-            $indirizzo = if ($server) { "http://localhost:$Porta/vista.html" } else { $PercorsoHtml }
-            if ($server) { Write-Host "Pagina servita su $indirizzo" }
-            if ($Apri) { Start-Process -FilePath $indirizzo }
+        $officeRoles = @($cfg.Roles.PSObject.Properties.Name | Where-Object { $_ -ne 'supervisore' })
+        $officeModel = Get-OfficeModel -Roles $officeRoles -Flow (Get-FlowRoles) -InProgress $model.InProgress -Queue $model.Queue -Agents $model.Agents `
+            -Operator $model.Operator -State $state -Now (Get-Now) -Quota (Get-QuotaForOffice $model.Quota $readQuota) -AdoError ([string]$model.AdoError) -Seconds $Seconds `
+            -Dispatcher @{ InCycle = (Get-DispatcherInCycle); Last = $model.LastCycle; Next = $model.NextCycle }
+        $pagesFolder = Split-Path -Parent $HtmlPath
+        Save-HtmlPage (Join-Path $pagesFolder 'ufficio.json') (ConvertTo-OfficeJson $officeModel)
+        Save-HtmlPage (Join-Path $pagesFolder 'ufficio.html') (New-OfficePage $officeModel)
+        Write-SessionsPages $model (Split-Path -Parent $HtmlPath) $Seconds $previousPages
+        if ($firstDrawing) {
+            Write-Host "Pagina scritta in $HtmlPath$(if ($Follow) { ", si aggiorna ogni $Seconds secondi" })"
+            $address = if ($server) { "http://localhost:$Port/vista.html" } else { $HtmlPath }
+            if ($server) { Write-Host "Pagina servita su $address" }
+            if ($Open) { Start-Process -FilePath $address }
         }
     }
     else {
-        if ($Segui) { Clear-Host }
-        foreach ($riga in (Get-TestoVista $modello)) { Write-Host $riga }
+        if ($Follow) { Clear-Host }
+        foreach ($line in (Get-DashboardText $model)) { Write-Host $line }
     }
-    $primoDisegno = $false
+    $firstDrawing = $false
     # le lezioni non lette al primo disegno si leggono subito, senza aspettare il prossimo giro
-    if ($Segui -and $Html -and $null -eq $tentativoLezioni) { continue }
+    if ($Follow -and $Html -and $null -eq $lessonsAttempt) { continue }
     # fra un disegno e l'altro il server serve le richieste in attesa (a scatti di 200 ms), poi si ridisegna in orario
-    if ($Segui) { if ($server) { Invoke-RichiesteVista $server $Secondi } else { Start-Sleep -Seconds $Secondi } }
+    if ($Follow) { if ($server) { Invoke-DashboardRequests $server $Seconds } else { Start-Sleep -Seconds $Seconds } }
     # "Aggiorna agenti e card" dalla pagina: Azure DevOps e le lezioni in prova si rileggono al disegno subito dopo, senza aspettare -SecondiAdo e -SecondiMemoria
-    if ($server -and $server.Segnali.Aggiorna) { $server.Segnali.Aggiorna = $false; $letturaAdo = $null; $tentativoLezioni = $null }
+    if ($server -and $server.Signals.Update) { $server.Signals.Update = $false; $adoReading = $null; $lessonsAttempt = $null }
     # "Aggiorna pipeline": solo le pipeline
-    if ($server -and $server.Segnali.AggiornaPipeline) { $server.Segnali.AggiornaPipeline = $false; $tentativoBuild = $null }
-} while ($Segui)
+    if ($server -and $server.Signals.UpdatePipeline) { $server.Signals.UpdatePipeline = $false; $buildAttempt = $null }
+} while ($Follow)
 }
-finally { Stop-ServerVista $server }
+finally { Stop-DashboardServer $server }

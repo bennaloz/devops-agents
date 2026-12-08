@@ -5,11 +5,11 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'VistaUfficioPannello.psm1') -Global
 
-function E($Testo) { [System.Net.WebUtility]::HtmlEncode([string]$Testo) }
+function E($Text) { [System.Net.WebUtility]::HtmlEncode([string]$Text) }
 
 # I nomi delle colonne degli agenti, nell'ordine del flusso. Il modello dice quali ruoli esistono (Agenti[].Ruolo): qui solo
 # il titolo da mostrare.
-$script:TitoliRuoli = @{ responsabile = 'Responsabile'; dev = 'Dev'; reviewer = 'Reviewer'; collaudatore = 'Collaudatore'; mentore = 'Mentore' }
+$script:RolesTitles = @{ responsabile = 'Responsabile'; dev = 'Dev'; reviewer = 'Reviewer'; collaudatore = 'Collaudatore'; mentore = 'Mentore' }
 
 $script:Css = @'
 :root {
@@ -116,7 +116,7 @@ pre.azioni { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background:
 .voce details.dettagli summary .anteprima { display: inline-block; max-width: calc(100% - 22px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .voce details.dettagli[open] summary .anteprima { display: none; }
 .voce details.dettagli[open] summary::after { content: "meno"; }
-.voce.att-sblocca details.dettagli summary, .voce.att-rispondi details.dettagli summary, .voce.att-prova details.dettagli summary, .voce.att-rilascia details.dettagli summary { color: inherit; }
+.voce.att-sblocca details.dettagli summary, .voce.att-rispondi details.dettagli summary, .voce.att-prova details.dettagli summary, .voce.att-rilascia details.dettagli summary, .voce.att-deployTest details.dettagli summary { color: inherit; }
 .voce .motivo { display: block; font-size: 13px; color: var(--attenuato); white-space: pre-line; }
 .voce .stato { font-size: 12px; color: var(--attenuato); }
 .aspetta { margin: 8px 0 2px; padding: 8px 10px; border: 1px solid var(--bordo); border-left: 4px solid var(--ambra); border-radius: 8px; background: var(--codice-sfondo); font-size: 14px; line-height: 1.35; }
@@ -149,13 +149,13 @@ pre.azioni { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background:
 .att-sblocca { background: var(--sblocca-sfondo); color: var(--sblocca-testo); }
 .att-rispondi { background: var(--rispondi-sfondo); color: var(--rispondi-testo); }
 .att-prova { background: var(--prova-sfondo); color: var(--prova-testo); }
-.att-rilascia { background: var(--rilascia-sfondo); color: var(--rilascia-testo); }
-.voce.att-sblocca, .voce.att-rispondi, .voce.att-prova, .voce.att-rilascia { border-left-width: 4px; }
+.att-rilascia, .att-deployTest { background: var(--rilascia-sfondo); color: var(--rilascia-testo); }
+.voce.att-sblocca, .voce.att-rispondi, .voce.att-prova, .voce.att-rilascia, .voce.att-deployTest { border-left-width: 4px; }
 .voce.att-sblocca { border-left-color: var(--sblocca-testo); }
 .voce.att-rispondi { border-left-color: var(--rispondi-testo); }
 .voce.att-prova { border-left-color: var(--prova-testo); }
-.voce.att-rilascia { border-left-color: var(--rilascia-testo); }
-.voce.att-sblocca .motivo, .voce.att-rispondi .motivo, .voce.att-prova .motivo, .voce.att-rilascia .motivo, .voce.att-sblocca .fase, .voce.att-rispondi .fase, .voce.att-prova .fase, .voce.att-rilascia .fase { color: inherit; }
+.voce.att-rilascia, .voce.att-deployTest { border-left-color: var(--rilascia-testo); }
+.voce.att-sblocca .motivo, .voce.att-rispondi .motivo, .voce.att-prova .motivo, .voce.att-rilascia .motivo, .voce.att-sblocca .fase, .voce.att-rispondi .fase, .voce.att-prova .fase, .voce.att-rilascia .fase, .voce.att-deployTest .motivo, .voce.att-deployTest .fase { color: inherit; }
 .voce.att-rispondi .motivo { margin-top: 4px; line-height: 1.45; }
 .voce.att-rispondi .motivo b { display: inline-block; margin-top: 6px; }
 .proposta { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; opacity: .75; }
@@ -166,6 +166,17 @@ pre.azioni { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background:
 .funzionalita h2 .pillola { margin-left: 6px; background: color-mix(in srgb, var(--verde) 18%, transparent); color: var(--verde); }
 .funzionalita h2 .nota { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--attenuato); }
 .funzionalita-lista { display: grid; gap: 10px; margin-top: 10px; }
+.funzionalita-voce[draggable=true] { cursor: grab; }
+.funzionalita-voce.trascinata { opacity: 0.4; }
+.funzionalita-voce.sopra { border-color: var(--accento); box-shadow: 0 0 0 2px var(--accento-sfondo); }
+.funzionalita-voce.in-pausa { opacity: 0.6; }
+.funzionalita-voce h3 { display: flex; align-items: center; gap: 8px; }
+.funzionalita-voce .posizione { min-width: 1.4em; font-weight: 700; color: var(--attenuato); }
+.funzionalita-voce .pausa-segno { font-size: 12px; font-weight: 700; color: var(--accento); }
+.funzionalita-voce .vuota { font-size: 12.5px; color: var(--attenuato); }
+button.pausa { margin-left: auto; padding: 2px 10px; border-radius: 8px; border: 1px solid var(--accento); background: var(--accento-sfondo); color: var(--accento); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+button.pausa:disabled, button#pausa-sistema:disabled { opacity: 0.6; cursor: default; }
+.banner-pausa { margin: 8px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accento); background: var(--accento-sfondo); font-weight: 600; }
 .funzionalita-voce { padding: 10px 14px; background: var(--superficie); border: 1px solid var(--bordo); border-radius: 10px; font-size: 13px; }
 .funzionalita-voce h3 { margin: 0 0 6px; font-size: 14px; }
 .funzionalita-voce h3 .stato, .funzionalita-voce .campo { font-size: 12.5px; font-weight: 600; color: var(--attenuato); }
@@ -198,7 +209,7 @@ section.apprendimento td.num { text-align: right; font-variant-numeric: tabular-
 .campione.att-sblocca { background: var(--sblocca-sfondo); border-color: var(--sblocca-testo); }
 .campione.att-rispondi { background: var(--rispondi-sfondo); border-color: var(--rispondi-testo); }
 .campione.att-prova { background: var(--prova-sfondo); border-color: var(--prova-testo); }
-.campione.att-rilascia { background: var(--rilascia-sfondo); border-color: var(--rilascia-testo); }
+.campione.att-rilascia, .campione.att-deployTest { background: var(--rilascia-sfondo); border-color: var(--rilascia-testo); }
 .campione.stato-unita { background: var(--verde); border-color: var(--verde); }
 .campione.stato-lavorazione { background: var(--ambra); border-color: var(--ambra); }
 .campione.stato-coda { background: var(--superficie); border-color: var(--grigio); }
@@ -232,6 +243,7 @@ details.falliti summary { cursor: pointer; font-size: 13px; text-transform: uppe
 .pannelli[data-disposizione="affiancate"] > .divisore::after { left: 5px; top: 120px; width: 6px; height: 44px; }
 .pannelli[data-disposizione="colonna"] > .divisore { display: block; height: 16px; margin: 14px 0; cursor: row-resize; }
 .pannelli[data-disposizione="colonna"] > .divisore.secondo { display: none; }
+.pannelli[data-disposizione="colonna"] > .divisore.terzo { display: none; }
 .pannelli[data-disposizione="colonna"] > .divisore::before { top: 7px; left: 0; right: 0; height: 2px; }
 .pannelli[data-disposizione="colonna"] > .divisore::after { top: 5px; left: calc(50% - 22px); width: 44px; height: 6px; }
 body.trascina { user-select: none; }
@@ -274,6 +286,7 @@ tr.in-attesa td { background: color-mix(in srgb, var(--prova-sfondo) 55%, transp
 .agente { display: inline-block; padding: 1px 9px; border-radius: 10px; border: 1px solid var(--bordo); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--attenuato); }
 .agente.cloud { color: var(--accento); border-color: var(--accento); background: var(--accento-sfondo); }
 .agente.interno { color: var(--rilascia-testo); border-color: var(--rilascia-testo); background: var(--rilascia-sfondo); }
+.agente.forgejo { color: var(--rispondi-testo); border-color: var(--rispondi-testo); background: var(--rispondi-sfondo); }
 .agente.misto { color: var(--rispondi-testo); border-color: var(--rispondi-testo); background: var(--rispondi-sfondo); }
 .agente.stimato { border-style: dashed; opacity: .8; }
 .tipo { display: inline-block; padding: 0 8px; border-radius: 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; background: var(--codice-sfondo); color: var(--attenuato); }
@@ -326,7 +339,7 @@ details.progetto details.falliti .tabella { margin-top: 6px; }
 # di <main>) e la ricarica; nel frattempo il contatore non ricarica. Le risposte si scrivono con textContent, mai come HTML.
 # Il messaggio si ricorda in sessionStorage per sopravvivere al ricaricamento (ogni accesso in try/catch: senza storage funziona
 # uguale, il messaggio dura fino al ricaricamento).
-$script:ScriptGiro = @'
+$script:CycleScript = @'
 <script>
 (function () {
   // tre pulsanti: "Avvia smistatore" (POST /giro), "Aggiorna agenti e card" (POST /aggiorna) e "Aggiorna pipeline" (POST /aggiorna-pipeline).
@@ -336,7 +349,7 @@ $script:ScriptGiro = @'
     var e = esito(p); if (e) { e.textContent = t; }
     if (ricorda) { try { sessionStorage.setItem('esito:' + p.id, t); } catch (x) {} }
   };
-  ['giro', 'aggiorna', 'aggiorna-pipeline', 'quota-applica', 'quota-ignora', 'quota-ripristina', 'suite-aggiorna', 'suite-automatico'].forEach(function (id) {
+  ['giro', 'aggiorna', 'aggiorna-pipeline', 'quota-applica', 'quota-applica-5', 'quota-ignora', 'quota-ripristina', 'suite-aggiorna', 'suite-automatico', 'funzionalita-esito', 'pausa-sistema'].forEach(function (id) {
     var p = document.getElementById(id); if (!p) return;
     try { var m = sessionStorage.getItem('esito:' + id); if (m) { dire(p, m); sessionStorage.removeItem('esito:' + id); } } catch (x) {}
   });
@@ -360,7 +373,16 @@ $script:ScriptGiro = @'
     var finito = function () { p.disabled = false; window.vistaAttesaAggiorna = false; };
     var fallito = function () { finito(); if (alErrore) alErrore(); };
     p.disabled = true; window.vistaAttesaAggiorna = true; dire(p, inCorso || 'rilettura in corso...');
-    fetch(indirizzo, { method: 'POST', headers: intestazioni })
+    // D60: la vista serve le richieste fra un disegno e l'altro; mentre rilegge Azure DevOps una richiesta puo cadere per strada
+    // (Failed to fetch). Allora si riprova, fino a 5 volte a 10 secondi: i comandi sono idempotenti, rifarli non cambia l'esito.
+    var invia = function (tentativo) {
+      return fetch(indirizzo, { method: 'POST', headers: intestazioni }).catch(function (x) {
+        if (tentativo >= 5) throw x;
+        dire(p, 'la vista e occupata a rileggere, riprovo...');
+        return new Promise(function (ok) { setTimeout(ok, 10000); }).then(function () { return invia(tentativo + 1); });
+      });
+    };
+    invia(1)
       .then(function (r) { return r.json(); })
       .then(function (j) {
         dire(p, j.messaggio);
@@ -390,6 +412,56 @@ $script:ScriptGiro = @'
     var v = parseFloat(String(campo.value).replace(',', '.'));
     if (!(v >= min && v <= max)) { dire(qa, 'la soglia deve stare fra ' + min + ' e ' + max); return; }
     rileggi(qa, '/soglia?soglia=' + encodeURIComponent((v / 100).toFixed(4)), 'soglia aggiornata');
+  });
+  // D60: la soglia delle 5 ore, come la settimanale ma fino al reset della finestra
+  var q5 = document.getElementById('quota-applica-5');
+  if (q5) q5.addEventListener('click', function () {
+    var campo = document.getElementById('quota-soglia-5'), min = parseFloat(campo.min), max = parseFloat(campo.max);
+    var v = parseFloat(String(campo.value).replace(',', '.'));
+    if (!(v >= min && v <= max)) { dire(q5, 'la soglia deve stare fra ' + min + ' e ' + max); return; }
+    rileggi(q5, '/soglia?soglia5Ore=' + encodeURIComponent((v / 100).toFixed(4)), 'soglia delle 5 ore aggiornata');
+  });
+  // D60: le funzionalita in ordine di priorita. Si trascina una scheda (POST /ordine?id=&dopo=, dopo = la Feature sopra, 0 = in cima) e il
+  // pulsante della scheda mette o toglie la pausa (POST /pausa?id=&attiva=). Mentre una richiesta e in corso non se ne parte un'altra; se
+  // fallisce la pagina si ricarica, cosi non resta un ordine che non e stato salvato.
+  var lista = document.querySelector('.funzionalita-lista'), pe = document.getElementById('funzionalita-esito');
+  if (lista && pe) {
+    var trascinata = null, occupata = false;
+    var ricarica = function () { location.reload(); };
+    var chiedi = function (indirizzo, fatto, inCorso) {
+      if (occupata) return;
+      occupata = true;
+      Array.prototype.forEach.call(lista.querySelectorAll('button.pausa'), function (b) { b.disabled = true; });
+      rileggi(pe, indirizzo, fatto, inCorso, ricarica);
+    };
+    Array.prototype.forEach.call(lista.querySelectorAll('.funzionalita-voce[draggable=true]'), function (v) {
+      v.addEventListener('dragstart', function (e) { if (occupata) { e.preventDefault(); return; } trascinata = v; v.classList.add('trascinata'); try { e.dataTransfer.setData('text/plain', v.dataset.feature); } catch (x) {} });
+      v.addEventListener('dragend', function () { v.classList.remove('trascinata'); Array.prototype.forEach.call(lista.children, function (x) { x.classList.remove('sopra'); }); });
+      v.addEventListener('dragover', function (e) { if (!trascinata || trascinata === v) return; e.preventDefault(); v.classList.add('sopra'); });
+      v.addEventListener('dragleave', function () { v.classList.remove('sopra'); });
+      v.addEventListener('drop', function (e) {
+        e.preventDefault(); v.classList.remove('sopra');
+        if (!trascinata || trascinata === v) return;
+        var schede = Array.prototype.slice.call(lista.children);
+        var sotto = schede.indexOf(trascinata) < schede.indexOf(v);
+        lista.insertBefore(trascinata, sotto ? v.nextSibling : v);
+        var prima = trascinata.previousElementSibling;
+        chiedi('/ordine?id=' + encodeURIComponent(trascinata.dataset.feature) + '&dopo=' + (prima ? encodeURIComponent(prima.dataset.feature) : '0'), 'priorita salvata', 'salvo la priorita...');
+      });
+    });
+    Array.prototype.forEach.call(lista.querySelectorAll('button.pausa'), function (bt) {
+      bt.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var attiva = bt.dataset.pausa === '1' ? '0' : '1';
+        chiedi('/pausa?id=' + encodeURIComponent(bt.dataset.id) + '&attiva=' + attiva, attiva === '1' ? 'Feature ' + bt.dataset.id + ' in pausa' : 'Feature ' + bt.dataset.id + ' ripartita', 'scrivo su Azure DevOps...');
+      });
+    });
+  }
+  // D60: la pausa di tutto il sistema (POST /pausa-sistema?attivo=0|1)
+  var ps = document.getElementById('pausa-sistema');
+  if (ps) ps.addEventListener('click', function () {
+    var attivo = ps.dataset.pausa === '1' ? '0' : '1';
+    rileggi(ps, '/pausa-sistema?attivo=' + attivo, attivo === '1' ? 'sistema in pausa' : 'sistema ripartito');
   });
   if (qi) qi.addEventListener('change', function () { rileggi(qi, '/soglia?ignoraRiserva=' + (qi.checked ? '1' : '0'), qi.checked ? 'riserva ignorata fino al reset' : 'riserva di nuovo attiva', null, function () { qi.checked = !qi.checked; }); });
   if (qr) qr.addEventListener('click', function () { rileggi(qr, '/soglia?ripristina=1', 'soglia ripristinata'); });
@@ -429,7 +501,7 @@ $script:ScriptGiro = @'
 
 # Le schede: un clic mostra un pannello e nasconde l'altro; la scelta resta in sessionStorage (la pagina si ricarica da sola).
 # La disposizione (schede, affiancate, in colonna) resta in localStorage: e una preferenza, vale anche alla prossima apertura.
-$script:ScriptSchede = @'
+$script:TabsScript = @'
 <script>
 (function () {
   var bottoni = document.querySelectorAll('.schede [data-scheda]');
@@ -444,6 +516,7 @@ $script:ScriptSchede = @'
   var fuori = function (n) { var p = document.querySelector('[data-pannello="' + n + '"]'); return !!(p && p.hasAttribute('data-fuori')); };
   var nomi = function () { var l = []; bottoni.forEach(function (b) { if (!fuori(b.dataset.scheda)) { l.push(b.dataset.scheda); } }); return l; };
   var divAgenti = document.querySelector('.divisore[data-divisore="agenti"]'), divPipeline = document.querySelector('.divisore[data-divisore="pipeline"]');
+  var divUfficio = document.querySelector('.divisore[data-divisore="ufficio"]');
   // le colonne della griglia seguono i pannelli visibili. Il primo divisore sta fra Agenti e il pannello che segue (c'e se Agenti e almeno
   // un altro sono visibili); il secondo fra Pipeline e Apprendimento (c'e se sono visibili tutti e due). La larghezza di Agenti e quella di
   // Pipeline (quando Apprendimento le sta accanto) sono le misure dei divisori; il resto e di Apprendimento.
@@ -452,15 +525,19 @@ $script:ScriptSchede = @'
     var vis = nomi().filter(function (n) { return nascosti.indexOf(n) < 0; });
     var d1 = vis[0] === 'agenti' && vis.length > 1;
     var d2 = vis.indexOf('pipeline') >= 0 && vis.indexOf('apprendimento') >= 0;
+    // il terzo, fra l'Ufficio e il pannello visibile prima di lui, se quello non e Agenti (fra Agenti e il seguente c'e gia il primo)
+    var iu = vis.indexOf('ufficio'), d3 = iu > 0 && vis[iu - 1] !== 'agenti';
     var t = [];
     vis.forEach(function (n) {
       if (n === 'agenti') { t.push(d1 ? 'minmax(0, var(--quota, 50%))' : 'minmax(0, 1fr)'); if (d1) { t.push('16px'); } }
       else if (n === 'pipeline') { t.push(d2 ? 'minmax(0, var(--quota-pipeline, 1fr))' : 'minmax(0, 1fr)'); if (d2) { t.push('16px'); } }
+      else if (n === 'ufficio' && d3) { t.push('16px'); t.push('minmax(0, var(--quota-ufficio, 1fr))'); }
       else { t.push('minmax(0, 1fr)'); }
     });
     pannelli.style.gridTemplateColumns = disposizione === 'affiancate' ? t.join(' ') : '';
     if (divAgenti) { divAgenti.style.display = d1 || disposizione === 'schede' ? '' : 'none'; }
     if (divPipeline) { divPipeline.style.display = d2 || disposizione === 'schede' ? '' : 'none'; }
+    if (divUfficio) { divUfficio.style.display = d3 || disposizione === 'schede' ? '' : 'none'; }
   };
   var mostra = function (nome) {
     var insieme = disposizione !== 'schede';
@@ -492,10 +569,15 @@ $script:ScriptSchede = @'
   var applicaMisure = function () {
     var q = parseFloat(leggiMisura('quota-affiancate')); pannelli.style.setProperty('--quota', (q >= 15 && q <= 85 ? q : 50) + '%');
     var q2 = parseFloat(leggiMisura('quota-pipeline')); if (q2 >= 10 && q2 <= 60) { pannelli.style.setProperty('--quota-pipeline', q2 + '%'); } else { pannelli.style.removeProperty('--quota-pipeline'); }
+    var q3 = parseFloat(leggiMisura('quota-ufficio')); if (q3 >= 15 && q3 <= 70) { pannelli.style.setProperty('--quota-ufficio', q3 + '%'); } else { pannelli.style.removeProperty('--quota-ufficio'); }
     var a = parseInt(leggiMisura('alto-colonna'), 10); if (a >= 120) { pannelli.style.setProperty('--alto', a + 'px'); } else { pannelli.style.removeProperty('--alto'); }
   };
   var misura = function (x, y, quale) {
-    if (quale === 'pipeline') {
+    if (quale === 'ufficio') {
+      // la larghezza dell'Ufficio, in % della griglia: dalla posizione del divisore al bordo destro
+      var ru = pannelli.getBoundingClientRect();
+      salvaMisura('quota-ufficio', Math.min(70, Math.max(15, (ru.right - x) / ru.width * 100)).toFixed(1));
+    } else if (quale === 'pipeline') {
       // la larghezza di Pipeline, in % della griglia: dal suo bordo sinistro alla posizione del divisore
       var rp = pannelli.getBoundingClientRect(), sx = pannelli.querySelector('[data-pannello="pipeline"]').getBoundingClientRect().left;
       salvaMisura('quota-pipeline', Math.min(60, Math.max(10, (x - sx) / rp.width * 100)).toFixed(1));
@@ -510,7 +592,7 @@ $script:ScriptSchede = @'
   };
   var collega = function (divisore) {
     var quale = divisore.dataset.divisore;
-    var chiave = function () { return quale === 'pipeline' ? 'quota-pipeline' : (disposizione === 'affiancate' ? 'quota-affiancate' : 'alto-colonna'); };
+    var chiave = function () { return quale === 'ufficio' ? 'quota-ufficio' : (quale === 'pipeline' ? 'quota-pipeline' : (disposizione === 'affiancate' ? 'quota-affiancate' : 'alto-colonna')); };
     divisore.addEventListener('pointerdown', function (ev) {
       ev.preventDefault(); divisore.setPointerCapture(ev.pointerId); document.body.classList.add('trascina');
       var muovi = function (e) { misura(e.clientX, e.clientY, quale); };
@@ -591,7 +673,7 @@ $script:ScriptSchede = @'
 # I due contatori, sempre: fra quanti secondi si ricarica la pagina e fra quanto parte lo smistatore (data-quando, con il fuso;
 # vuoto se l'attivita pianificata non si legge). Con il server (data-ricarica="script" su <main>) ricarica lo script, salvo
 # durante una rilettura chiesta; senza server ricarica il meta refresh e lo script conta soltanto.
-$script:ScriptContatori = @'
+$script:CountersScript = @'
 <script>
 (function () {
   var p = document.getElementById('conta-pagina'), s = document.getElementById('conta-smistatore');
@@ -614,10 +696,10 @@ $script:ScriptContatori = @'
 </script>
 '@
 
-function Format-BarraTask($Avanzamento) {
-    if ($null -eq $Avanzamento -or $Avanzamento.Totali -le 0) { return '' }
-    $perc = [int][math]::Floor(100 * $Avanzamento.Chiusi / $Avanzamento.Totali)
-    "<div class=`"barra`" role=`"img`" aria-label=`"$($Avanzamento.Chiusi) task chiusi su $($Avanzamento.Totali)`"><span style=`"width:$perc%`"></span></div><div class=`"etichetta-barra`">$($Avanzamento.Chiusi)/$($Avanzamento.Totali) task</div>"
+function Format-TaskBar($Progress) {
+    if ($null -eq $Progress -or $Progress.Totals -le 0) { return '' }
+    $perc = [int][math]::Floor(100 * $Progress.Closed / $Progress.Totals)
+    "<div class=`"barra`" role=`"img`" aria-label=`"$($Progress.Closed) task chiusi su $($Progress.Totals)`"><span style=`"width:$perc%`"></span></div><div class=`"etichetta-barra`">$($Progress.Closed)/$($Progress.Totals) task</div>"
 }
 
 # Il numero di una card: un link alla card su Azure DevOps (il modello lo dice in .UrlCard) che si apre in una scheda nuova;
@@ -625,65 +707,65 @@ function Format-BarraTask($Avanzamento) {
 # Numero e titolo di una card in un link solo alla card (scheda nuova): si clicca dove si legge. Senza un link http
 # restano testo; senza titolo il link ha solo il numero.
 # La riga "Stato:" sotto il titolo di una card, con l'etichetta colorata per fase (Format-StatoBoard). Vuota senza stato.
-function Format-RigaStato([string]$Stato, [string]$Chiave) {
-    if (-not $Stato) { return '' }
-    "<div class=`"riga-stato`"><span class=`"campo`">Stato:</span> $(Format-StatoBoard ([pscustomobject]@{ Stato = $Stato; Chiave = $Chiave }))</div>"
+function Format-StateLine([string]$State, [string]$Key) {
+    if (-not $State) { return '' }
+    "<div class=`"riga-stato`"><span class=`"campo`">Stato:</span> $(Format-BoardState ([pscustomobject]@{ State = $State; Key = $Key }))</div>"
 }
 
 # La chiave di stato di una voce (Get-ChiaveStato, la mette Vista.ps1), vuota se manca.
-function Get-ChiaveVoce($V) { if ($V.PSObject.Properties['Chiave']) { [string]$V.Chiave } else { '' } }
+function Get-EntryKey($V) { if ($V.PSObject.Properties['Key']) { [string]$V.Key } else { '' } }
 
-function Format-CardLink($Voce) {
-    $url = if ($Voce.PSObject.Properties['UrlCard']) { "$($Voce.UrlCard)" } else { '' }
-    $t = if ($Voce.PSObject.Properties['Titolo'] -and $Voce.Titolo) { ' ' + (E $Voce.Titolo) } else { '' }
-    $dentro = "<span class=`"num`">#$($Voce.Id)</span>$t"
-    if ($url -match '^https?://') { "<a class=`"card`" href=`"$(E $url)`" target=`"_blank`" rel=`"noopener`">$dentro</a>" } else { $dentro }
+function Format-CardLink($AreaEntry) {
+    $url = if ($AreaEntry.PSObject.Properties['UrlCard']) { "$($AreaEntry.UrlCard)" } else { '' }
+    $t = if ($AreaEntry.PSObject.Properties['Title'] -and $AreaEntry.Title) { ' ' + (E $AreaEntry.Title) } else { '' }
+    $inside = "<span class=`"num`">#$($AreaEntry.Id)</span>$t"
+    if ($url -match '^https?://') { "<a class=`"card`" href=`"$(E $url)`" target=`"_blank`" rel=`"noopener`">$inside</a>" } else { $inside }
 }
 
-function Format-NumeroCard($Voce, [string]$Classe = 'num') {
-    $url = if ($Voce.PSObject.Properties['UrlCard']) { "$($Voce.UrlCard)" } else { '' }
-    if ($url -match '^https?://') { "<a class=`"num`" href=`"$(E $url)`" target=`"_blank`" rel=`"noopener`">#$($Voce.Id)</a>" }
-    else { "<span class=`"$Classe`">#$($Voce.Id)</span>" }
+function Format-CardNumber($AreaEntry, [string]$Class = 'num') {
+    $url = if ($AreaEntry.PSObject.Properties['UrlCard']) { "$($AreaEntry.UrlCard)" } else { '' }
+    if ($url -match '^https?://') { "<a class=`"num`" href=`"$(E $url)`" target=`"_blank`" rel=`"noopener`">#$($AreaEntry.Id)</a>" }
+    else { "<span class=`"$Class`">#$($AreaEntry.Id)</span>" }
 }
 
 # La riga della PR su una scheda (il modello la dice in .Pr: numero, validazione, link alla PR e al log della build). Senza PR,
 # o in un modello che il campo non ce l'ha, non c'e riga. Il link al log si da solo dove la build e rossa o ancora in corso.
-function Format-RigaPr($Voce) {
-    if (-not $Voce.PSObject.Properties['Pr'] -or $null -eq $Voce.Pr) { return '' }
-    $pr = $Voce.Pr
-    $etichette = @{ verde = 'verde'; rossa = 'rossa'; inCorso = 'in corso'; scaduta = 'scaduta (si rilancia al merge)'; conflitti = 'in conflitto'; assente = 'assente' }
-    $v = [string]$pr.Validazione
-    $chiave = if ($etichette.ContainsKey($v)) { $v } else { 'assente' }
-    $link = { param($Url, $Testo) if ("$Url" -match '^https?://') { "<a href=`"$(E $Url)`" target=`"_blank`" rel=`"noopener`">$(E $Testo)</a>" } else { E $Testo } }
-    $riga = "<div class=`"pr pr-$chiave`">$(& $link $pr.Url "PR #$($pr.Id)") <span class=`"pr-stato`">$($etichette[$chiave])</span>"
-    if ($chiave -in 'rossa', 'inCorso' -and "$($pr.UrlLog)" -match '^https?://') { $riga += " &middot; $(& $link $pr.UrlLog 'log')" }
-    $riga + '</div>'
+function Format-PrLine($AreaEntry) {
+    if (-not $AreaEntry.PSObject.Properties['Pr'] -or $null -eq $AreaEntry.Pr) { return '' }
+    $pr = $AreaEntry.Pr
+    $labels = @{ verde = 'verde'; rossa = 'rossa'; inCorso = 'in corso'; scaduta = 'scaduta (si rilancia al merge)'; conflitti = 'in conflitto'; assente = 'assente' }
+    $v = [string]$pr.Validation
+    $key = if ($labels.ContainsKey($v)) { $v } else { 'assente' }
+    $link = { param($Url, $Text) if ("$Url" -match '^https?://') { "<a href=`"$(E $Url)`" target=`"_blank`" rel=`"noopener`">$(E $Text)</a>" } else { E $Text } }
+    $line = "<div class=`"pr pr-$key`">$(& $link $pr.Url "PR #$($pr.Id)") <span class=`"pr-stato`">$($labels[$key])</span>"
+    if ($key -in 'rossa', 'inCorso' -and "$($pr.UrlLog)" -match '^https?://') { $line += " &middot; $(& $link $pr.UrlLog 'log')" }
+    $line + '</div>'
 }
 
-function Format-SchedaSessione($S) {
+function Format-SessionTab($S) {
     $t = [System.Text.StringBuilder]::new()
-    [void]$t.Append('<article class="' + $(if ($S.Viva) { 'scheda' } else { 'scheda pausa' }) + '" data-id="' + $S.Id + '">')
+    [void]$t.Append('<article class="' + $(if ($S.Alive) { 'scheda' } else { 'scheda pausa' }) + '" data-id="' + $S.Id + '">')
     # Il link porta alla pagina dello stream (la scrive Vista.ps1, accanto a vista.html). L'id e un nome di file: se non lo e, niente link.
-    $segui = if ($S.PSObject.Properties['SessioneId'] -and "$($S.SessioneId)" -match '^[\w.-]+$') { " <a class=`"segui`" href=`"sessione-$(E $S.SessioneId).html`" target=`"_blank`" rel=`"noopener`">segui</a>" } else { '' }
-    [void]$t.Append("<h3>$(Format-CardLink $S)$segui</h3>")
-    if ($S.PSObject.Properties['StatoAdo'] -and $S.StatoAdo) { [void]$t.Append((Format-RigaStato ([string]$S.StatoAdo) (Get-ChiaveVoce $S))) }
+    $follow = if ($S.PSObject.Properties['SessionId'] -and "$($S.SessionId)" -match '^[\w.-]+$') { " <a class=`"segui`" href=`"sessione-$(E $S.SessionId).html`" target=`"_blank`" rel=`"noopener`">segui</a>" } else { '' }
+    [void]$t.Append("<h3>$(Format-CardLink $S)$follow</h3>")
+    if ($S.PSObject.Properties['AdoState'] -and $S.AdoState) { [void]$t.Append((Format-StateLine ([string]$S.AdoState) (Get-EntryKey $S))) }
     $chip = @()
     if ($S.Repo) { $chip += "<span class=`"chip`">$(E $S.Repo)</span>" }
-    if ($S.Ruolo) { $chip += "<span class=`"chip`">$(E $S.Ruolo)</span>" }
+    if ($S.Role) { $chip += "<span class=`"chip`">$(E $S.Role)</span>" }
     if ($chip) { [void]$t.Append('<div>' + ($chip -join '') + '</div>') }
     if ($S.Task) {
-        $tt = if ($S.TitoloTask) { " $(E $S.TitoloTask)" } else { '' }
+        $tt = if ($S.TaskTitle) { " $(E $S.TaskTitle)" } else { '' }
         [void]$t.Append("<div class=`"meta`">task <b>$(E $S.Task)</b>$tt</div>")
     }
-    $viva = if ($S.Viva) { '<span class="pallino viva"></span>processo vivo' } else { '<span class="pallino"></span>processo non attivo' }
-    $parti = @($viva)
-    if ($null -ne $S.Minuti) { $parti += "$($S.Minuti) min" }
-    if ($S.TokenTesto) { $parti += (E $S.TokenTesto) }
-    [void]$t.Append('<div class="meta">' + ($parti -join ' &middot; ') + '</div>')
-    [void]$t.Append((Format-RigaPr $S))
-    [void]$t.Append((Format-BarraTask $S.Avanzamento))
-    if (@($S.Azioni).Count -gt 0) {
-        [void]$t.Append('<pre class="azioni">' + ((@($S.Azioni) | ForEach-Object { '- ' + (E $_) }) -join "`n") + '</pre>')
+    $alive = if ($S.Alive) { '<span class="pallino viva"></span>processo vivo' } else { '<span class="pallino"></span>processo non attivo' }
+    $parts = @($alive)
+    if ($null -ne $S.Minutes) { $parts += "$($S.Minutes) min" }
+    if ($S.TokenText) { $parts += (E $S.TokenText) }
+    [void]$t.Append('<div class="meta">' + ($parts -join ' &middot; ') + '</div>')
+    [void]$t.Append((Format-PrLine $S))
+    [void]$t.Append((Format-TaskBar $S.Progress))
+    if (@($S.Actions).Count -gt 0) {
+        [void]$t.Append('<pre class="azioni">' + ((@($S.Actions) | ForEach-Object { '- ' + (E $_) }) -join "`n") + '</pre>')
     }
     [void]$t.Append('</article>')
     $t.ToString()
@@ -692,59 +774,59 @@ function Format-SchedaSessione($S) {
 # Una voce della coda di un ruolo: il motivo dell'attesa, o che parte al prossimo giro (lo dice il modello).
 # Le predecessore che tengono ferma una card (Get-AttesePredecessori), in un riquadro ben visibile al posto del motivo:
 # numero (link), stato e, se tocca a una persona, cosa fare. Vuoto se la voce non aspetta nessuno.
-function Format-Aspetta($V) {
-    $a = @(if ($V.PSObject.Properties['Aspetta']) { @($V.Aspetta) | Where-Object { $null -ne $_ } })
+function Format-Waiting($V) {
+    $a = @(if ($V.PSObject.Properties['Wait']) { @($V.Wait) | Where-Object { $null -ne $_ } })
     if ($a.Count -eq 0) { return '' }
-    $righe = @(foreach ($p in $a) {
-        $gesto = if ($p.Gesto) { "<span class=`"gesto`">$(E $p.Gesto)</span>" } else { '' }
+    $lines = @(foreach ($p in $a) {
+        $manualAction = if ($p.ManualAction) { "<span class=`"gesto`">$(E $p.ManualAction)</span>" } else { '' }
         # tre righe: chi aspetta, il suo stato (con un'etichetta sua) e, se serve una persona, cosa fare
-        "<li$(if ($p.Gesto) { ' class="persona"' })><span class=`"aspetta-testo`">Aspetta la card $(Format-NumeroCard $p)</span>" +
-            "<span class=`"aspetta-stato`"><span class=`"campo`">Stato:</span>$(Format-StatoBoard $p)</span>$gesto</li>"
+        "<li$(if ($p.ManualAction) { ' class="persona"' })><span class=`"aspetta-testo`">Aspetta la card $(Format-CardNumber $p)</span>" +
+            "<span class=`"aspetta-stato`"><span class=`"campo`">Stato:</span>$(Format-BoardState $p)</span>$manualAction</li>"
     })
-    $persona = @($a | Where-Object { $_.Gesto }).Count -gt 0
-    "<div class=`"aspetta$(if ($persona) { ' persona' })`"><ul>$($righe -join '')</ul></div>"
+    $person = @($a | Where-Object { $_.ManualAction }).Count -gt 0
+    "<div class=`"aspetta$(if ($person) { ' persona' })`"><ul>$($lines -join '')</ul></div>"
 }
 
 # Lo stato di una card sulla board come etichetta colorata per fase: analisi (grigio), sviluppo (blu), verifica (ambra),
 # verso develop (verde), rimossa (rosso). La chiave viene da Get-ChiaveStato; senza chiave l'etichetta resta neutra.
-function Format-StatoBoard($P) {
-    $k = if ($P.PSObject.Properties['Chiave']) { [string]$P.Chiave } else { '' }
-    $tono = switch ($k) {
-        { $_ -in 'bozza', 'nuova', 'daChiarire' } { 'analisi'; break }
-        { $_ -in 'pronto', 'inSviluppo' } { 'sviluppo'; break }
-        { $_ -in 'inRevisione', 'inDeployTest', 'inCollaudo', 'inProvaUmana' } { 'verifica'; break }
-        { $_ -in 'daUnire', 'inFeature', 'daRilasciare', 'inRilascio', 'chiusa' } { 'unione'; break }
-        'rimossa' { 'rimossa'; break }
+function Format-BoardState($P) {
+    $k = if ($P.PSObject.Properties['Key']) { [string]$P.Key } else { '' }
+    $tone = switch ($k) {
+        { $_ -in 'draft', 'new', 'needsClarification' } { 'analisi'; break }
+        { $_ -in 'readyToDevelop', 'inDevelopment' } { 'sviluppo'; break }
+        { $_ -in 'inReview', 'deployingToTest', 'automatedTest', 'humanTest' } { 'verifica'; break }
+        { $_ -in 'readyToMerge', 'inFeatureBranch', 'readyToDeployTest', 'readyToRelease', 'releasing', 'closed' } { 'unione'; break }
+        'removed' { 'rimossa'; break }
         default { 'altro' }
     }
-    "<span class=`"stato-board $tono`">$(E $P.Stato)</span>"
+    "<span class=`"stato-board $tone`">$(E $P.State)</span>"
 }
 
 # Il motivo di una voce, o al suo posto il riquadro delle predecessore che la tengono ferma.
 # $Grezzo e lo stesso testo prima dell'escape o della formattazione: serve a dire se e lungo (piu righe o piu di 90 caratteri). Un motivo
 # lungo sta in un dettaglio chiuso, con la prima riga come anteprima, cosi le voci hanno tutte la stessa altezza; lo ricorda lo script
 # delle schede (data-ricorda), perche la pagina si ricarica da sola. Uno breve resta una riga sola.
-function Format-MotivoVoce($V, [string]$Testo, [string]$Grezzo = '') {
-    $asp = Format-Aspetta $V
+function Format-EntryReason($V, [string]$Text, [string]$Raw = '') {
+    $asp = Format-Waiting $V
     if ($asp) { return $asp }
-    if (-not $Testo) { return '' }
-    $corpo = "<span class=`"motivo`">$Testo</span>"
-    $righe = @($Grezzo -split "`n")
-    if ($Grezzo -and ($righe.Count -gt 1 -or $Grezzo.Length -gt 90)) {
-        return "<details class=`"dettagli`" data-ricorda=`"voce-$($V.Id)`"><summary><span class=`"anteprima`">$(E $righe[0].Trim())</span></summary>$corpo</details>"
+    if (-not $Text) { return '' }
+    $body = "<span class=`"motivo`">$Text</span>"
+    $lines = @($Raw -split "`n")
+    if ($Raw -and ($lines.Count -gt 1 -or $Raw.Length -gt 90)) {
+        return "<details class=`"dettagli`" data-ricorda=`"voce-$($V.Id)`"><summary><span class=`"anteprima`">$(E $lines[0].Trim())</span></summary>$body</details>"
     }
-    $corpo
+    $body
 }
 
-function Format-VoceCoda($C) {
-    $stato = if ($C.PSObject.Properties['Stato']) { Format-RigaStato ([string]$C.Stato) (Get-ChiaveVoce $C) } else { '' }
-    "<div class=`"voce`" data-id=`"$($C.Id)`">$(Format-CardLink $C)$stato$(Format-MotivoVoce $C (E $C.Testo) ([string]$C.Testo))$(Format-RigaPr $C)$(Format-BarraTask $C.Avanzamento)</div>"
+function Format-QueueEntry($C) {
+    $state = if ($C.PSObject.Properties['State']) { Format-StateLine ([string]$C.State) (Get-EntryKey $C) } else { '' }
+    "<div class=`"voce`" data-id=`"$($C.Id)`">$(Format-CardLink $C)$state$(Format-EntryReason $C (E $C.Text) ([string]$C.Text))$(Format-PrLine $C)$(Format-TaskBar $C.Progress)</div>"
 }
 
 # Il testo di una voce Rispondi (Format-DomandaOperatore): il titolo di ogni domanda D1, D2... in grassetto e l'etichetta
 # "proposta:" a parte, cosi le domande si distinguono a colpo d'occhio. Gli a capo restano (motivo e pre-line).
-function Format-TestoRispondi([string]$Testo) {
-    @($Testo -split "`n" | ForEach-Object {
+function Format-ReplyText([string]$Text) {
+    @($Text -split "`n" | ForEach-Object {
         if ($_ -cmatch '^\W*D\d+\b') { "<b>$(E $_)</b>" }
         elseif ($_ -match '^proposta:\s*(.*)$') { "<span class=`"proposta`">proposta:</span> $(E $Matches[1])" }
         else { E $_ }
@@ -752,32 +834,35 @@ function Format-TestoRispondi([string]$Testo) {
 }
 
 # Con il server (token) la pagina ha i pulsanti dei comandi; New-PaginaVista lo scrive qui per le voci che li portano.
-$script:PaginaConServer = $false; $script:TokenPagina = ''
+$script:PageWithServer = $false; $script:PageToken = ''
 
 # Una voce della colonna dell'operatore: etichetta col verbo (il colore viene dalla classe att-<attivita>), fase e testo.
-function Format-VoceOperatore($V) {
-    $fase = if ($V.Fase) { " <span class=`"fase`">$(E $V.Fase)</span>" } else { '' }
-    $testo = if ($V.Attivita -eq 'rispondi') { Format-TestoRispondi $V.Testo } else { E $V.Testo }
+function Format-OperatorEntry($V) {
+    $phase = if ($V.Phase) { " <span class=`"fase`">$(E $V.Phase)</span>" } else { '' }
+    $text = if ($V.Activity -eq 'rispondi') { Format-ReplyText $V.Text } else { E $V.Text }
     # D52: un gesto che non viene da una predecessora (la chiusura in Draft, da spostare in New) sta sotto il motivo, come nel riquadro Aspetta
-    $gesto = if ($V.PSObject.Properties['Gesto'] -and $V.Gesto) { "<div class=`"aspetta persona`"><span class=`"gesto`">$(E $V.Gesto)</span></div>" } else { '' }
+    $manualAction = if ($V.PSObject.Properties['ManualAction'] -and $V.ManualAction) { "<div class=`"aspetta persona`"><span class=`"gesto`">$(E $V.ManualAction)</span></div>" } else { '' }
     # D37: una card col tag on-hold porta il segno data-on-hold e, con il server, il pulsante "Togli on-hold" (il motivo resta visibile sopra)
-    $inAttesa = $V.PSObject.Properties['InAttesa'] -and [bool]$V.InAttesa
-    $segno = if ($inAttesa) { ' data-on-hold="1"' } else { '' }
-    $togli = if ($inAttesa -and $script:PaginaConServer) { "<span class=`"azione`"><button type=`"button`" class=`"togli-attesa`" id=`"togli-attesa-$($V.Id)`" data-id=`"$($V.Id)`" data-token=`"$(E $script:TokenPagina)`">Togli on-hold</button><span class=`"esito-ado`" role=`"status`"></span></span>" } else { '' }
-    "<div class=`"voce att-$(E $V.Attivita)`" data-attivita=`"$(E $V.Attivita)`" data-id=`"$($V.Id)`"$segno><span class=`"etichetta att-$(E $V.Attivita)`">$(E $V.Verbo)</span>$fase<br>$(Format-CardLink $V)$(if ($V.PSObject.Properties['Stato']) { Format-RigaStato ([string]$V.Stato) (Get-ChiaveVoce $V) })$(Format-MotivoVoce $V $testo ([string]$V.Testo))$gesto$(Format-RigaPr $V)$togli</div>"
+    $onHold = $V.PSObject.Properties['OnHold'] -and [bool]$V.OnHold
+    $sign = if ($onHold) { ' data-on-hold="1"' } else { '' }
+    # D57: la sezione "Cosa fare" dell'on-hold (Get-RigheCosaFare), sopra il pulsante
+    $cf = @(if ($V.PSObject.Properties['WhatToDo']) { @($V.WhatToDo) | Where-Object { $_ } })
+    if ($cf.Count -gt 0) { $manualAction += "<div class=`"aspetta persona cosa-fare`"><b>Cosa fare</b>$(($cf | ForEach-Object { "<div>$(E $_)</div>" }) -join '')</div>" }
+    $remove = if ($onHold -and $script:PageWithServer) { "<span class=`"azione`"><button type=`"button`" class=`"togli-attesa`" id=`"togli-attesa-$($V.Id)`" data-id=`"$($V.Id)`" data-token=`"$(E $script:PageToken)`">Togli on-hold</button><span class=`"esito-ado`" role=`"status`"></span></span>" } else { '' }
+    "<div class=`"voce att-$(E $V.Activity)`" data-attivita=`"$(E $V.Activity)`" data-id=`"$($V.Id)`"$sign><span class=`"etichetta att-$(E $V.Activity)`">$(E $V.Verb)</span>$phase<br>$(Format-CardLink $V)$(if ($V.PSObject.Properties['State']) { Format-StateLine ([string]$V.State) (Get-EntryKey $V) })$(Format-EntryReason $V $text ([string]$V.Text))$manualAction$(Format-PrLine $V)$remove</div>"
 }
 
-function Format-ColonnaAgente($A) {
+function Format-AgentColumn($A) {
     $t = [System.Text.StringBuilder]::new()
-    $nome = if ($script:TitoliRuoli.ContainsKey($A.Ruolo)) { $script:TitoliRuoli[$A.Ruolo] } else { $A.Ruolo }
+    $name = if ($script:RolesTitles.ContainsKey($A.Role)) { $script:RolesTitles[$A.Role] } else { $A.Role }
     $brief = if ($A.PSObject.Properties['Brief'] -and "$($A.Brief)" -match '^[\w.-]+\.html$') { " <a class=`"brief`" href=`"$(E $A.Brief)`" target=`"_blank`" rel=`"noopener`">brief</a>" } else { '' }
-    [void]$t.AppendLine("<section class=`"colonna`" data-colonna=`"$(E $A.Ruolo)`"><h2>$(E $nome)<span class=`"conta`">$(@($A.Sessioni).Count)</span>$brief</h2>")
-    if (@($A.Sessioni).Count -eq 0) { [void]$t.AppendLine('<p class="libero">libero</p>') }
-    foreach ($s in @($A.Sessioni)) { [void]$t.AppendLine((Format-SchedaSessione $s)) }
-    if (@($A.Coda).Count -gt 0) {
+    [void]$t.AppendLine("<section class=`"colonna`" data-colonna=`"$(E $A.Role)`"><h2>$(E $name)<span class=`"conta`">$(@($A.Sessions).Count)</span>$brief</h2>")
+    if (@($A.Sessions).Count -eq 0) { [void]$t.AppendLine('<p class="libero">libero</p>') }
+    foreach ($s in @($A.Sessions)) { [void]$t.AppendLine((Format-SessionTab $s)) }
+    if (@($A.Queue).Count -gt 0) {
         # chiusa di partenza: chi legge la apre, e la pagina ricorda la scelta (data-ricorda)
-        [void]$t.AppendLine("<details class=`"gruppo`" data-ricorda=`"coda-$(E $A.Ruolo)`"><summary><h3>In coda<span class=`"conta`">$(@($A.Coda).Count)</span></h3></summary>")
-        foreach ($c in @($A.Coda)) { [void]$t.AppendLine((Format-VoceCoda $c)) }
+        [void]$t.AppendLine("<details class=`"gruppo`" data-ricorda=`"coda-$(E $A.Role)`"><summary><h3>In coda<span class=`"conta`">$(@($A.Queue).Count)</span></h3></summary>")
+        foreach ($c in @($A.Queue)) { [void]$t.AppendLine((Format-QueueEntry $c)) }
         [void]$t.AppendLine('</details>')
     }
     [void]$t.AppendLine('</section>')
@@ -786,223 +871,228 @@ function Format-ColonnaAgente($A) {
 
 # La colonna del supervisore, dopo quelle dei ruoli: ultimo e prossimo giro, i problemi aperti (gli urgenti evidenziati) e le diagnosi
 # in corso. Il modello la porta in Supervisore; se il file non si legge lo dice e la pagina si disegna lo stesso.
-function Format-ColonnaSupervisore($S) {
+function Format-SupervisorColumn($S) {
     $t = [System.Text.StringBuilder]::new()
     $brief = if ($S.PSObject.Properties['Brief'] -and "$($S.Brief)" -match '^[\w.-]+\.html$') { " <a class=`"brief`" href=`"$(E $S.Brief)`" target=`"_blank`" rel=`"noopener`">brief</a>" } else { '' }
-    $conta = if ($S.Letto) { @($S.Problemi).Count } else { '?' }
-    [void]$t.AppendLine("<section class=`"colonna supervisore`" data-colonna=`"supervisore`"><h2>Supervisore<span class=`"conta`">$conta</span>$brief</h2>")
-    if (-not $S.Letto) { [void]$t.AppendLine('<p class="libero">stato non leggibile</p>') }
-    $ultimo = if ($S.Letto) { "ultimo giro $(E $S.Ultimo) &middot; " } else { '' }
-    [void]$t.AppendLine("<p class=`"giro-supervisore`">$ultimo`prossimo $(E $S.Prossimo)</p>")
-    if ($S.Letto) {
-        if (@($S.Problemi).Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessun problema</p>') }
-        foreach ($p in @($S.Problemi)) {
-            $classe = if ($p.Urgente) { 'voce problema urgente' } else { 'voce problema' }
-            $etichetta = if ($p.Urgente) { '<span class="etichetta urgente">urgente</span> ' } else { '' }
-            [void]$t.AppendLine("<div class=`"$classe`" data-problema=`"$(E $p.Chiave)`">$etichetta$(E $p.Testo)</div>")
+    $count = if ($S.Read) { @($S.Problems).Count } else { '?' }
+    [void]$t.AppendLine("<section class=`"colonna supervisore`" data-colonna=`"supervisore`"><h2>Supervisore<span class=`"conta`">$count</span>$brief</h2>")
+    if (-not $S.Read) { [void]$t.AppendLine('<p class="libero">stato non leggibile</p>') }
+    $last = if ($S.Read) { "ultimo giro $(E $S.Last) &middot; " } else { '' }
+    [void]$t.AppendLine("<p class=`"giro-supervisore`">$last`prossimo $(E $S.Next)</p>")
+    if ($S.Read) {
+        if (@($S.Problems).Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessun problema</p>') }
+        foreach ($p in @($S.Problems)) {
+            $class = if ($p.Urgent) { 'voce problema urgente' } else { 'voce problema' }
+            $label = if ($p.Urgent) { '<span class="etichetta urgente">urgente</span> ' } else { '' }
+            [void]$t.AppendLine("<div class=`"$class`" data-problema=`"$(E $p.Key)`">$label$(E $p.Text)</div>")
         }
-        if (@($S.Diagnosi).Count -gt 0) {
-            [void]$t.AppendLine("<h3>Diagnosi in corso<span class=`"conta`">$(@($S.Diagnosi).Count)</span></h3>")
-            foreach ($d in @($S.Diagnosi)) { [void]$t.AppendLine("<div class=`"voce diagnosi`">$(E $d.Testo)</div>") }
+        if (@($S.Diagnosis).Count -gt 0) {
+            [void]$t.AppendLine("<h3>Diagnosi in corso<span class=`"conta`">$(@($S.Diagnosis).Count)</span></h3>")
+            foreach ($d in @($S.Diagnosis)) { [void]$t.AppendLine("<div class=`"voce diagnosi`">$(E $d.Text)</div>") }
         }
     }
     [void]$t.AppendLine('</section>')
     $t.ToString()
 }
 
-function Format-ColonnaOperatore($Operatore) {
+function Format-OperatorColumn($Operator) {
     $t = [System.Text.StringBuilder]::new()
-    $tot = @($Operatore.Fermano).Count + @($Operatore.NonFermano).Count
-    [void]$t.AppendLine("<section class=`"colonna operatore`" data-colonna=`"operatore`"><h2>Operatore (tu)<span class=`"conta`">$tot</span></h2>")
-    if ($tot -eq 0) { [void]$t.AppendLine('<p class="libero">niente da fare</p>') }
+    $total = @($Operator.Stop).Count + @($Operator.NotStop).Count
+    [void]$t.AppendLine("<section class=`"colonna operatore`" data-colonna=`"operatore`"><h2>Operatore (tu)<span class=`"conta`">$total</span></h2>")
+    if ($total -eq 0) { [void]$t.AppendLine('<p class="libero">niente da fare</p>') }
     # i due gruppi si chiudono con un clic e la pagina ricorda la scelta (data-ricorda); di partenza solo "Fermano il flusso" e aperto
-    foreach ($g in @(@{ Titolo = 'Fermano il flusso'; Voci = $Operatore.Fermano; Chiave = 'fermano'; Aperto = ' open' }, @{ Titolo = 'Non fermano nessuno'; Voci = $Operatore.NonFermano; Chiave = 'non-fermano'; Aperto = '' })) {
-        if (@($g.Voci).Count -eq 0) { continue }
-        [void]$t.AppendLine("<details class=`"gruppo`" data-ricorda=`"operatore-$($g.Chiave)`"$($g.Aperto)><summary><h3>$(E $g.Titolo)<span class=`"conta`">$(@($g.Voci).Count)</span></h3></summary>")
-        foreach ($v in @($g.Voci)) { [void]$t.AppendLine((Format-VoceOperatore $v)) }
+    foreach ($g in @(@{ Title = 'Fermano il flusso'; Entries = $Operator.Stop; Key = 'fermano'; Open = ' open' }, @{ Title = 'Non fermano nessuno'; Entries = $Operator.NotStop; Key = 'non-fermano'; Open = '' })) {
+        if (@($g.Entries).Count -eq 0) { continue }
+        [void]$t.AppendLine("<details class=`"gruppo`" data-ricorda=`"operatore-$($g.Key)`"$($g.Open)><summary><h3>$(E $g.Title)<span class=`"conta`">$(@($g.Entries).Count)</span></h3></summary>")
+        foreach ($v in @($g.Entries)) { [void]$t.AppendLine((Format-OperatorEntry $v)) }
         [void]$t.AppendLine('</details>')
     }
     [void]$t.AppendLine('<ul class="legenda">' +
         '<li><span class="campione att-sblocca"></span><span><b>Sblocca</b>: on-hold, un limite o un problema da sbloccare</span></li>' +
         '<li><span class="campione att-rispondi"></span><span><b>Rispondi</b>: responsabile ha fatto una domanda</span></li>' +
         '<li><span class="campione att-prova"></span><span><b>Prova in Test</b>: la prova tocca a una persona</span></li>' +
-        '<li><span class="campione att-rilascia"></span><span><b>Rilascia</b>: pronta per la produzione</span></li></ul>')
+        '<li><span class="campione att-rilascia"></span><span><b>Rilascia</b>: pronta per la produzione</span></li>' +
+        '<li><span class="campione att-deployTest"></span><span><b>Deploy di develop in Test</b>: unita in develop, aspetta un deploy di develop in Test</span></li></ul>')
     [void]$t.AppendLine('</section>')
     $t.ToString()
 }
 
-function Format-ColonnaPipeline($Pipeline) {
+function Format-PipelineColumn($Pipeline) {
     $t = [System.Text.StringBuilder]::new()
     [void]$t.AppendLine("<section class=`"colonna pipeline`" data-colonna=`"pipeline`"><h2>Pipeline<span class=`"conta`">$(@($Pipeline).Count)</span></h2>")
     if (@($Pipeline).Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessuna</p>') }
     foreach ($c in @($Pipeline)) {
         # lo stato sulla board come etichetta colorata, su una riga sua sotto il titolo (le parole vanno a capo intere)
-        $stato = Format-RigaStato ([string]$c.Stato) (Get-ChiaveVoce $c)
-        $nota = Format-MotivoVoce $c $(if ($c.Testo) { E $c.Testo } else { '' })
-        [void]$t.AppendLine("<div class=`"voce`" data-id=`"$($c.Id)`"><span class=`"titolo`">$(Format-CardLink $c)</span>$stato$nota$(Format-RigaPr $c)</div>")
+        $state = Format-StateLine ([string]$c.State) (Get-EntryKey $c)
+        $note = Format-EntryReason $c $(if ($c.Text) { E $c.Text } else { '' })
+        [void]$t.AppendLine("<div class=`"voce`" data-id=`"$($c.Id)`"><span class=`"titolo`">$(Format-CardLink $c)</span>$state$note$(Format-PrLine $c)</div>")
     }
     [void]$t.AppendLine('</section>')
     $t.ToString()
 }
 
-# Dove gira il run: un'icona compatta, cloud (pool Microsoft-hosted) o interno (self-hosted); il nome del pool sta nel tooltip.
-function Format-AgenteBuild($B) {
-    $a = if ($B.PSObject.Properties['Agente']) { [string]$B.Agente } else { '' }
-    if ($a -notin 'cloud', 'interno', 'misto') { return '' }
-    $stima = $B.PSObject.Properties['AgenteStimato'] -and $B.AgenteStimato
+# Dove gira il run: un'icona compatta, cloud (pool Microsoft-hosted), interno (self-hosted) o worker FJ (runner Forgejo, dal tag
+# forgejo-<runner> della run); il nome del pool o del runner sta nel tooltip.
+function Format-BuildAgent($B) {
+    $a = if ($B.PSObject.Properties['Agent']) { [string]$B.Agent } else { '' }
+    if ($a -notin 'cloud', 'interno', 'misto', 'forgejo') { return '' }
+    $estimate = $B.PSObject.Properties['EstimatedAgent'] -and $B.EstimatedAgent
     $pool = if ($B.PSObject.Properties['Pool'] -and $B.Pool) { [string]$B.Pool } else { '' }
-    $icona = switch ($a) { 'cloud' { '&#9729;' } 'interno' { '&#8962;' } default { '&#9680;' } }
-    $nota = if ($stima) { ' (stimato: l''ultimo run concluso della pipeline)' } else { '' }
-    "<span class=`"agente $a$(if ($stima) { ' stimato' })`" title=`"agente $a$(if ($pool) { ': ' + (E $pool) })$nota`">$icona $a</span>"
+    $icon = switch ($a) { 'cloud' { '&#9729;' } 'interno' { '&#8962;' } 'forgejo' { '&#9881;' } default { '&#9680;' } }
+    $text = if ($a -eq 'forgejo') { 'worker FJ' } else { $a }
+    $note = if ($estimate) { ' (stimato: l''ultimo run concluso della pipeline)' } else { '' }
+    "<span class=`"agente $a$(if ($estimate) { ' stimato' })`" title=`"agente $text$(if ($pool) { ': ' + (E $pool) })$note`">$icon $text</span>"
 }
 
 # Il nome di chi ha lanciato il run, senza la ragione sociale ("Rossi Mario - Acme S.p.A." -> "Rossi Mario").
-function Format-NomeBreve([string]$Nome) { ($Nome -replace '\s+-\s+[^-]*$', '').Trim() }
+function Format-ShortName([string]$Name) { ($Name -replace '\s+-\s+[^-]*$', '').Trim() }
 
 # Da quanto dura un run, a parole brevi (i minuti, o le ore e i minuti).
-function Format-DurataBuild($Da, $A) {
+function Format-BuildDuration($Da, $A) {
     if ($null -eq $Da -or $null -eq $A) { return '' }
     $m = [int][math]::Max(0, [math]::Floor(([datetime]$A - [datetime]$Da).TotalMinutes))
     if ($m -ge 60) { "$([math]::Floor($m / 60)) h $($m % 60) min" } else { "$m min" }
 }
 
 # L'attributo che rende cliccabile tutta la riga (lo script delle schede apre il run in una scheda nuova); vuoto senza un link http.
-function Format-UrlRiga($B) { if ("$($B.Url)" -match '^https?://') { " data-url=`"$(E $B.Url)`"" } else { '' } }
+function Format-UrlLine($B) { if ("$($B.Url)" -match '^https?://') { " data-url=`"$(E $B.Url)`"" } else { '' } }
 
-function Format-LinkRun($B, [string]$Testo = 'apri il run') {
-    if ("$($B.Url)" -match '^https?://') { "<a href=`"$(E $B.Url)`" target=`"_blank`" rel=`"noopener`">$Testo</a>" } else { '' }
+function Format-LinkRun($B, [string]$Text = 'apri il run') {
+    if ("$($B.Url)" -match '^https?://') { "<a href=`"$(E $B.Url)`" target=`"_blank`" rel=`"noopener`">$Text</a>" } else { '' }
 }
 
 # Una cella; $Classe e opzionale. Il contenuto e gia html.
-function Format-Cella([string]$Html, [string]$Classe = '') {
-    if ($Classe) { "<td class=`"$Classe`">$Html</td>" } else { "<td>$Html</td>" }
+function Format-Cell([string]$Html, [string]$Class = '') {
+    if ($Class) { "<td class=`"$Class`">$Html</td>" } else { "<td>$Html</td>" }
 }
 
-function Format-Tabella([string[]]$Colonne, [string[]]$Righe) {
-    '<div class="tabella"><table class="build-tab"><thead><tr>' + (($Colonne | ForEach-Object { "<th>$_</th>" }) -join '') + '</tr></thead><tbody>' + ($Righe -join "`n") + '</tbody></table></div>'
+function Format-HtmlTable([string[]]$Columns, [string[]]$Lines) {
+    '<div class="tabella"><table class="build-tab"><thead><tr>' + (($Columns | ForEach-Object { "<th>$_</th>" }) -join '') + '</tr></thead><tbody>' + ($Lines -join "`n") + '</tbody></table></div>'
 }
 
-# Un run in coda, con la posizione nel pool quando ADO la da (richieste dei pool di agenti).
-function Format-PillolaCoda($B) {
-    if ($B.PSObject.Properties['PosizioneCoda'] -and $B.PosizioneCoda) {
-        $pool = if ($B.PSObject.Properties['PoolCoda'] -and $B.PoolCoda) { " del pool $(E $B.PoolCoda)" } else { '' }
-        return "<span class=`"pillola inCoda`" title=`"posizione nella coda$pool (da Azure DevOps)`">in coda &middot; $([int]$B.PosizioneCoda)&deg;</span>"
+# Un run in coda, con la posizione: nel pool quando ADO la da (richieste dei pool di agenti), nella coda Forgejo quando la
+# scrive il relay.
+function Format-QueuePill($B) {
+    if ($B.PSObject.Properties['QueuePosition'] -and $B.QueuePosition) {
+        $source = if ($B.PSObject.Properties['QueuePool'] -and $B.QueuePool -eq 'Forgejo') { ' dei worker Forgejo (dal relay)' }
+                 elseif ($B.PSObject.Properties['QueuePool'] -and $B.QueuePool) { " del pool $(E $B.QueuePool) (da Azure DevOps)" } else { ' (da Azure DevOps)' }
+        return "<span class=`"pillola inCoda`" title=`"posizione nella coda$source`">in coda &middot; $([int]$B.QueuePosition)&deg;</span>"
     }
     '<span class="pillola inCoda">in coda</span>'
 }
 
 # Lo stato di un run per i filtri della scheda: quello del run se e attivo, per un run concluso riuscito o fallito.
-function Get-StatoFiltro($B) {
-    if ($B.Stato -ne 'concluso') { return [string]$B.Stato }
-    if ("$($B.Esito)" -eq 'succeeded') { 'riuscito' } else { 'fallito' }
+function Get-FilterState($B) {
+    if ($B.State -ne 'concluso') { return [string]$B.State }
+    if ("$($B.Outcome)" -eq 'succeeded') { 'riuscito' } else { 'fallito' }
 }
 
 # Il riquadro degli agenti dei pool interni: per ogni pool quanti run ci aspettano e ogni agente con lo stato (online,
 # offline, disabilitato) e cosa sta facendo, con il link al run. $Run sono i run attivi: da loro si contano le attese.
-function Format-AgentiPool([object[]]$Pool, [object[]]$Run) {
+function Format-PoolAgents([object[]]$Pool, [object[]]$Run) {
     if ($Pool.Count -eq 0) { return '' }
-    $schede = foreach ($p in $Pool) {
-        $attesa = @($Run | Where-Object { $_.Stato -eq 'inCoda' -and $_.PSObject.Properties['PoolCoda'] -and $_.PoolCoda -eq $p.Pool }).Count
-        $righe = foreach ($a in @($p.Agenti)) {
-            $stato = if (-not $a.Abilitato) { '<span class="pillola">disabilitato</span>' } elseif ($a.Online) { '<span class="pillola verde">online</span>' } else { '<span class="pillola rosso">offline</span>' }
-            $lavoro = if ($a.Lavoro) {
-                $testo = "build $([int]$a.Lavoro.BuildId) &middot; $(E $a.Lavoro.Pipeline)"
-                $txt = if ("$($a.Lavoro.Url)" -match '^https?://') { "<a href=`"$(E $a.Lavoro.Url)`" target=`"_blank`" rel=`"noopener`">$testo</a>" } else { $testo }
+    $tabs = foreach ($p in $Pool) {
+        $hold = @($Run | Where-Object { $_.State -eq 'inCoda' -and $_.PSObject.Properties['QueuePool'] -and $_.QueuePool -eq $p.Pool }).Count
+        $lines = foreach ($a in @($p.Agents)) {
+            $state = if (-not $a.Enabled) { '<span class="pillola">disabilitato</span>' } elseif ($a.Online) { '<span class="pillola verde">online</span>' } else { '<span class="pillola rosso">offline</span>' }
+            $work = if ($a.Work) {
+                $text = "build $([int]$a.Work.BuildId) &middot; $(E $a.Work.Pipeline)"
+                $txt = if ("$($a.Work.Url)" -match '^https?://') { "<a href=`"$(E $a.Work.Url)`" target=`"_blank`" rel=`"noopener`">$text</a>" } else { $text }
                 "<span class=`"pillola inCorso`">al lavoro</span> $txt"
-            } elseif ($a.Online -and $a.Abilitato) { '<span class="dove">libero</span>' } else { '' }
-            "<li><span class=`"etichetta-tipo agente`">agente</span> <b>$(E $a.Nome)</b> $stato $lavoro</li>"
+            } elseif ($a.Online -and $a.Enabled) { '<span class="dove">libero</span>' } else { '' }
+            "<li><span class=`"etichetta-tipo agente`">agente</span> <b>$(E $a.Name)</b> $state $work</li>"
         }
-        $coda = if ($attesa -gt 0) { " <span class=`"pillola inCoda`">$attesa in coda</span>" } else { '' }
-        $n = @($p.Agenti).Count
-        $quanti = " <span class=`"dove`">$n $(if ($n -eq 1) { 'agente' } else { 'agenti' })</span>"
-        "<div class=`"pool`" data-pool=`"$(E $p.Pool)`"><h4><span class=`"etichetta-tipo pool`">pool</span> $(E $p.Pool)$quanti$coda</h4><ul>$($righe -join '')</ul></div>"
+        $queue = if ($hold -gt 0) { " <span class=`"pillola inCoda`">$hold in coda</span>" } else { '' }
+        $n = @($p.Agents).Count
+        $howMany = " <span class=`"dove`">$n $(if ($n -eq 1) { 'agente' } else { 'agenti' })</span>"
+        "<div class=`"pool`" data-pool=`"$(E $p.Pool)`"><h4><span class=`"etichetta-tipo pool`">pool</span> $(E $p.Pool)$howMany$queue</h4><ul>$($lines -join '')</ul></div>"
     }
-    '<div class="agenti-pool" data-blocco="agenti"><h3>Agenti dei pool interni</h3><div class="pool-lista">' + ($schede -join '') + '</div></div>'
+    '<div class="agenti-pool" data-blocco="agenti"><h3>Agenti dei pool interni</h3><div class="pool-lista">' + ($tabs -join '') + '</div></div>'
 }
 
 # I filtri per stato, con quanti run ha ciascuno; li fa funzionare lo script delle schede (scelta ricordata in sessionStorage).
-function Format-FiltriBuild([object[]]$Run) {
-    $voci = @(@('tutti', 'Tutti'), @('inCorso', 'In corso'), @('inCoda', 'In coda'), @('inAttesa', 'Da approvare'), @('fallito', 'Falliti o annullati'), @('riuscito', 'Riusciti'))
-    $pulsanti = foreach ($v in $voci) {
-        $n = if ($v[0] -eq 'tutti') { $Run.Count } else { @($Run | Where-Object { (Get-StatoFiltro $_) -eq $v[0] }).Count }
+function Format-BuildFilters([object[]]$Run) {
+    $entries = @(@('tutti', 'Tutti'), @('inCorso', 'In corso'), @('inCoda', 'In coda'), @('inAttesa', 'Da approvare'), @('fallito', 'Falliti o annullati'), @('riuscito', 'Riusciti'))
+    $buttons = foreach ($v in $entries) {
+        $n = if ($v[0] -eq 'tutti') { $Run.Count } else { @($Run | Where-Object { (Get-FilterState $_) -eq $v[0] }).Count }
         "<button type=`"button`" data-filtro=`"$($v[0])`" aria-pressed=`"$(if ($v[0] -eq 'tutti') { 'true' } else { 'false' })`">$($v[1])<span class=`"conta`">$n</span></button>"
     }
-    '<div class="filtri" role="group" aria-label="Filtra per stato (scelta multipla)" title="un clic aggiunge o toglie uno stato; Tutti li azzera">' + ($pulsanti -join '') + '</div>'
+    '<div class="filtri" role="group" aria-label="Filtra per stato (scelta multipla)" title="un clic aggiunge o toglie uno stato; Tutti li azzera">' + ($buttons -join '') + '</div>'
 }
 
 # Lo stato di un run come pillola: per un run concluso l'esito, per gli altri a che punto e.
-function Format-PillolaRun($B) {
-    if ($B.Stato -eq 'concluso') {
-        switch ("$($B.Esito)") {
+function Format-RunPill($B) {
+    if ($B.State -eq 'concluso') {
+        switch ("$($B.Outcome)") {
             'succeeded' { return '<span class="pillola verde">riuscito</span>' } 'partiallySucceeded' { return '<span class="pillola ambra">riuscito in parte</span>' }
             'failed' { return '<span class="pillola rosso">fallito</span>' } 'canceled' { return '<span class="pillola ambra">annullato</span>' }
-            default { return "<span class=`"pillola`">$(E $B.Esito)</span>" }
+            default { return "<span class=`"pillola`">$(E $B.Outcome)</span>" }
         }
     }
-    switch ($B.Stato) { 'inAttesa' { '<span class="pillola inAttesa">attende approvazione</span>' } 'inCoda' { Format-PillolaCoda $B } default { '<span class="pillola inCorso">in corso</span>' } }
+    switch ($B.State) { 'inAttesa' { '<span class="pillola inAttesa">attende approvazione</span>' } 'inCoda' { Format-QueuePill $B } default { '<span class="pillola inCorso">in corso</span>' } }
 }
 
 # Una riga di run nel blocco di un progetto: stato, pipeline (un rilascio ha l'etichetta), ramo, cosa sta facendo, chi, agente, quando, link.
 # Il dettaglio dice i componenti di un rilascio e la fase o l'approvazione su cui un run attivo e fermo.
-function Format-RigaRun($B, $Adesso, [bool]$Rilascio) {
-    $nome = E $B.Pipeline
-    $tipo = if ($Rilascio) { 'rilascio' } elseif ($B.PSObject.Properties['Tipo'] -and $B.Tipo) { [string]$B.Tipo } else { '' }
-    $cellaTipo = if ($tipo) { "<span class=`"tipo $(E $tipo)`">$(E $tipo)</span>" } else { '' }
-    $numero = "<b class=`"build-id`" title=`"build id`">$([int]$B.Id)</b>" + $(if ($B.PSObject.Properties['Numero'] -and $B.Numero) { "<span class=`"versione`" title=`"versione del run (buildNumber)`">$(E $B.Numero)</span>" } else { '' })
+function Format-RunLine($B, $Now, [bool]$Release) {
+    $name = E $B.Pipeline
+    $type = if ($Release) { 'rilascio' } elseif ($B.PSObject.Properties['Type'] -and $B.Type) { [string]$B.Type } else { '' }
+    $typeCell = if ($type) { "<span class=`"tipo $(E $type)`">$(E $type)</span>" } else { '' }
+    $number = "<b class=`"build-id`" title=`"build id`">$([int]$B.Id)</b>" + $(if ($B.PSObject.Properties['Numero'] -and $B.Numero) { "<span class=`"versione`" title=`"versione del run (buildNumber)`">$(E $B.Numero)</span>" } else { '' })
     $det = [System.Collections.Generic.List[string]]::new()
-    if ($Rilascio) {
-        $comp = (@(foreach ($c in @($B.Componenti)) { "<span class=`"comp`">$(E $c)</span>" }) -join '')
+    if ($Release) {
+        $comp = (@(foreach ($c in @($B.Components)) { "<span class=`"comp`">$(E $c)</span>" }) -join '')
         $det.Add($(if ($comp) { $comp } else { '<span class="dove">nessun componente</span>' }))
     }
-    if ($B.Fase -and $B.Stato -ne 'concluso') {
-        $attende = if ($B.PSObject.Properties['Attende']) { [string]$B.Attende } else { '' }
-        $etichetta = switch ($B.Stato) { 'inAttesa' { 'approvazione per' } 'inCoda' { if ($attende -eq 'controllo') { 'aspetta un controllo:' } else { 'aspetta un agente:' } } default { 'fase' } }
-        $det.Add("<span class=`"fase-run`">$etichetta <b>$(E $B.Fase)</b></span>")
+    if ($B.Phase -and $B.State -ne 'concluso') {
+        $waitingFor = if ($B.PSObject.Properties['WaitingFor']) { [string]$B.WaitingFor } else { '' }
+        $label = switch ($B.State) { 'inAttesa' { 'approvazione per' } 'inCoda' { if ($waitingFor -eq 'controllo') { 'aspetta un controllo:' } else { 'aspetta un agente:' } } default { 'fase' } }
+        $det.Add("<span class=`"fase-run`">$label <b>$(E $B.Phase)</b></span>")
     }
-    $quando = switch ($B.Stato) {
-        'concluso' { if ($B.Fine) { "finito $(E ([datetime]$B.Fine).ToLocalTime().ToString('dd/MM HH:mm'))" } else { '' } }
-        'inCoda' { if ($B.Inizio) { "in coda da $(Format-DurataBuild $B.Inizio $Adesso.ToUniversalTime())" } else { '' } }
-        default { if ($B.Inizio) { "gira da $(Format-DurataBuild $B.Inizio $Adesso.ToUniversalTime())" } else { '' } }
+    $when = switch ($B.State) {
+        'concluso' { if ($B.End) { "finito $(E ([datetime]$B.End).ToLocalTime().ToString('dd/MM HH:mm'))" } else { '' } }
+        'inCoda' { if ($B.Start) { "in coda da $(Format-BuildDuration $B.Start $Now.ToUniversalTime())" } else { '' } }
+        default { if ($B.Start) { "gira da $(Format-BuildDuration $B.Start $Now.ToUniversalTime())" } else { '' } }
     }
-    $classe = if ($B.Stato -eq 'inAttesa') { ' class="in-attesa"' } else { '' }
-    $filtro = Get-StatoFiltro $B
-    "<tr$classe data-stato=`"$filtro`" data-build=`"$([int]$B.Id)`"$(Format-UrlRiga $B)>" + (Format-Cella (Format-PillolaRun $B)) + (Format-Cella $cellaTipo) + (Format-Cella $nome 'nome') + (Format-Cella $numero 'numero') + (Format-Cella (E $B.Ramo) 'ramo') +
-        (Format-Cella ($det -join ' ')) + (Format-Cella (E (Format-NomeBreve $B.Autore)) 'chi') + (Format-Cella (Format-AgenteBuild $B)) +
-        (Format-Cella $quando 'dove') + (Format-Cella (Format-LinkRun $B) 'azione') + '</tr>'
+    $class = if ($B.State -eq 'inAttesa') { ' class="in-attesa"' } else { '' }
+    $filter = Get-FilterState $B
+    "<tr$class data-stato=`"$filter`" data-build=`"$([int]$B.Id)`"$(Format-UrlLine $B)>" + (Format-Cell (Format-RunPill $B)) + (Format-Cell $typeCell) + (Format-Cell $name 'nome') + (Format-Cell $number 'numero') + (Format-Cell (E $B.Branch) 'ramo') +
+        (Format-Cell ($det -join ' ')) + (Format-Cell (E (Format-ShortName $B.Author)) 'chi') + (Format-Cell (Format-BuildAgent $B)) +
+        (Format-Cell $when 'dove') + (Format-Cell (Format-LinkRun $B) 'azione') + '</tr>'
 }
 
-$script:ColonneRun = @('Stato', 'Tipo', 'Pipeline', 'Run', 'Ramo', 'Dettaglio', 'Chi', 'Agente', 'Quando', '')
+$script:RunColumns = @('Stato', 'Tipo', 'Pipeline', 'Run', 'Ramo', 'Dettaglio', 'Chi', 'Agente', 'Quando', '')
 
 # Il riquadro in cima: solo i run fermi su un'approvazione, l'unica cosa che chiede a una persona di fare qualcosa.
-function Format-DaApprovare([object[]]$Run, $Adesso) {
+function Format-PendingApproval([object[]]$Run, $Now) {
     if ($Run.Count -eq 0) { return '' }
-    $righe = foreach ($b in $Run) {
-        $da = if ($b.Inizio) { "da $(Format-DurataBuild $b.Inizio $Adesso.ToUniversalTime())" } else { '' }
-        "<tr data-stato=`"inAttesa`" data-build=`"$([int]$b.Id)`"$(Format-UrlRiga $b)>" + (Format-Cella (E $b.Progetto) 'nome') + (Format-Cella (E $b.Pipeline)) + (Format-Cella (E $b.Ramo) 'ramo') +
-            (Format-Cella $(if ($b.Fase) { "<b>$(E $b.Fase)</b>" } else { '' })) + (Format-Cella $da 'dove') + (Format-Cella (Format-LinkRun $b 'apri e approva') 'azione') + '</tr>'
+    $lines = foreach ($b in $Run) {
+        $da = if ($b.Start) { "da $(Format-BuildDuration $b.Start $Now.ToUniversalTime())" } else { '' }
+        "<tr data-stato=`"inAttesa`" data-build=`"$([int]$b.Id)`"$(Format-UrlLine $b)>" + (Format-Cell (E $b.Project) 'nome') + (Format-Cell (E $b.Pipeline)) + (Format-Cell (E $b.Branch) 'ramo') +
+            (Format-Cell $(if ($b.Phase) { "<b>$(E $b.Phase)</b>" } else { '' })) + (Format-Cell $da 'dove') + (Format-Cell (Format-LinkRun $b 'apri e approva') 'azione') + '</tr>'
     }
     "<div class=`"da-approvare`" data-blocco=`"approvazioni`"><h3>Da approvare<span class=`"conta`">$($Run.Count)</span></h3>" +
-        (Format-Tabella @('Progetto', 'Pipeline', 'Ramo', 'Approvazione per', 'In attesa', '') @($righe)) + '</div>'
+        (Format-HtmlTable @('Progetto', 'Pipeline', 'Ramo', 'Approvazione per', 'In attesa', '') @($lines)) + '</div>'
 }
 
 # Il blocco di un progetto: i rilasci (orchestrator) e i run attivi in una tabella, i falliti/annullati delle ultime ore in un riquadro chiuso.
-function Format-BloccoProgetto([string]$Nome, [object[]]$Rilasci, [object[]]$Attivi, [object[]]$Falliti, [int]$Ore, $Adesso) {
+function Format-ProjectBlock([string]$Name, [object[]]$Releases, [object[]]$Active, [object[]]$Failed, [int]$Hours, $Now) {
     $t = [System.Text.StringBuilder]::new()
     $chip = [System.Collections.Generic.List[string]]::new()
-    $att = @(@($Attivi) + @($Rilasci | Where-Object Stato -ne 'concluso'))
-    $nAttesa = @($att | Where-Object Stato -eq 'inAttesa').Count
-    $nCorso = @($att | Where-Object Stato -eq 'inCorso').Count; $nCoda = @($att | Where-Object Stato -eq 'inCoda').Count
-    if ($nAttesa -gt 0) { $chip.Add("<span class=`"pillola inAttesa`">$nAttesa da approvare</span>") }
-    if ($nCorso -gt 0) { $chip.Add("<span class=`"pillola inCorso`">$nCorso in corso</span>") }
-    if ($nCoda -gt 0) { $chip.Add("<span class=`"pillola inCoda`">$nCoda in coda</span>") }
-    if ($Falliti.Count -gt 0) { $chip.Add("<span class=`"pillola rosso`">$($Falliti.Count) falliti/annullati</span>") }
+    $activity = @(@($Active) + @($Releases | Where-Object State -ne 'concluso'))
+    $holdN = @($activity | Where-Object State -eq 'inAttesa').Count
+    $inProgressCount = @($activity | Where-Object State -eq 'inCorso').Count; $queuedCount = @($activity | Where-Object State -eq 'inCoda').Count
+    if ($holdN -gt 0) { $chip.Add("<span class=`"pillola inAttesa`">$holdN da approvare</span>") }
+    if ($inProgressCount -gt 0) { $chip.Add("<span class=`"pillola inCorso`">$inProgressCount in corso</span>") }
+    if ($queuedCount -gt 0) { $chip.Add("<span class=`"pillola inCoda`">$queuedCount in coda</span>") }
+    if ($Failed.Count -gt 0) { $chip.Add("<span class=`"pillola rosso`">$($Failed.Count) falliti/annullati</span>") }
     # comprimibile: aperto di default, chi lo chiude lo ritrova chiuso dopo il ricaricamento (lo ricorda lo script delle schede)
-    [void]$t.AppendLine("<details class=`"progetto`" data-progetto=`"$(E $Nome)`" open><summary><h3>$(E $Nome) $($chip -join ' ')</h3></summary>")
-    $righe = @(@($Rilasci | ForEach-Object { Format-RigaRun $_ $Adesso $true }) + @($Attivi | ForEach-Object { Format-RigaRun $_ $Adesso $false }))
-    if ($righe.Count -gt 0) { [void]$t.AppendLine((Format-Tabella $script:ColonneRun $righe)) }
-    if ($Falliti.Count -gt 0) {
-        [void]$t.AppendLine("<details class=`"falliti`"><summary>Falliti o annullati nelle ultime $Ore ore<span class=`"conta`">$($Falliti.Count)</span></summary>")
-        [void]$t.AppendLine((Format-Tabella $script:ColonneRun @($Falliti | ForEach-Object { Format-RigaRun $_ $Adesso $false })))
+    [void]$t.AppendLine("<details class=`"progetto`" data-progetto=`"$(E $Name)`" open><summary><h3>$(E $Name) $($chip -join ' ')</h3></summary>")
+    $lines = @(@($Releases | ForEach-Object { Format-RunLine $_ $Now $true }) + @($Active | ForEach-Object { Format-RunLine $_ $Now $false }))
+    if ($lines.Count -gt 0) { [void]$t.AppendLine((Format-HtmlTable $script:RunColumns $lines)) }
+    if ($Failed.Count -gt 0) {
+        [void]$t.AppendLine("<details class=`"falliti`"><summary>Falliti o annullati nelle ultime $Hours ore<span class=`"conta`">$($Failed.Count)</span></summary>")
+        [void]$t.AppendLine((Format-HtmlTable $script:RunColumns @($Failed | ForEach-Object { Format-RunLine $_ $Now $false })))
         [void]$t.AppendLine('</details>')
     }
     [void]$t.AppendLine('</details>')
@@ -1014,37 +1104,37 @@ function Format-BloccoProgetto([string]$Nome, [object[]]$Rilasci, [object[]]$Att
 # $Build e il risultato di Get-AdoBuildPipeline, o $null se non si e ancora letto; $Errore il motivo di una lettura fallita.
 # $Lettura e l'ora dell'ultima lettura riuscita, $Ogni ogni quanti secondi si rilegge; con $Token (vista servita) c'e il pulsante
 # "Aggiorna pipeline", che fa la stessa rilettura di "Aggiorna agenti e card" (POST /aggiorna): agenti e pipeline si leggono insieme.
-function Format-SezioneBuild($Build, [string]$Errore, $Adesso, [string]$UrlPr, [string]$Lettura = '', [int]$Ogni = 0, [string]$Token = '') {
+function Format-BuildSection($Build, [string]$Failure, $Now, [string]$UrlPr, [string]$Reading = '', [int]$Each = 0, [string]$Token = '') {
     $t = [System.Text.StringBuilder]::new()
     $pr = if ("$UrlPr" -match '^https?://') { "<a class=`"build-pr`" href=`"$(E $UrlPr)`" target=`"_blank`" rel=`"noopener`">Pull request di tutti i progetti &#8599;</a>" } else { '' }
     [void]$t.AppendLine("<section class=`"build`" data-sezione=`"build`"><div class=`"build-testa`"><h1>Pipeline</h1>$pr</div>")
-    $sotto = @('Run di build di tutti i progetti dell''organizzazione')
-    if ($Lettura) { $sotto += "letti alle $(E $Lettura)" }
-    if ($Ogni -gt 0) { $sotto += "si rileggono ogni $Ogni s" }
-    [void]$t.AppendLine("<p class=`"sotto`">$($sotto -join ' &middot; ')</p>")
+    $below = @('Run di build di tutti i progetti dell''organizzazione')
+    if ($Reading) { $below += "letti alle $(E $Reading)" }
+    if ($Each -gt 0) { $below += "si rileggono ogni $Each s" }
+    [void]$t.AppendLine("<p class=`"sotto`">$($below -join ' &middot; ')</p>")
     if ($Token) { [void]$t.AppendLine("<p class=`"giro`"><button type=`"button`" id=`"aggiorna-pipeline`" data-token=`"$(E $Token)`">Aggiorna pipeline</button><span class=`"esito-ado`" role=`"status`"></span></p>") }
-    if ($Errore) { [void]$t.AppendLine("<div class=`"avviso`">Non riesco a leggere le pipeline di Azure DevOps ($(E $Errore)).</div>") }
+    if ($Failure) { [void]$t.AppendLine("<div class=`"avviso`">Non riesco a leggere le pipeline di Azure DevOps ($(E $Failure)).</div>") }
     elseif ($null -ne $Build) {
         [void]$t.AppendLine('<div class="build-riepilogo">' +
-            "<div class=`"dato`"><b>$($Build.InCorso)</b>in corso</div><div class=`"dato`"><b>$($Build.InCoda)</b>in coda</div>" +
-            "<div class=`"dato attesa`"><b>$($Build.InAttesa)</b>in attesa di approvazione</div>" +
-            "<div class=`"dato fallito`"><b>$($Build.NumFalliti)</b>falliti nelle ultime $($Build.Ore) ore</div></div>")
-        foreach ($e in @($Build.Errori)) { [void]$t.AppendLine("<p class=`"meta`">Progetto non letto: $(E $e)</p>") }
-        $orc = @(if ($Build.PSObject.Properties['Orchestratori']) { $Build.Orchestratori })
-        $attivi = @($Build.Attivi); $falliti = @($Build.Falliti)
-        $pool = @(if ($Build.PSObject.Properties['AgentiPool']) { $Build.AgentiPool })
-        [void]$t.AppendLine((Format-AgentiPool $pool @(@($orc) + $attivi)))
-        [void]$t.AppendLine((Format-FiltriBuild @(@($orc) + $attivi + $falliti)))
-        [void]$t.AppendLine((Format-DaApprovare @(@($orc) + $attivi | Where-Object Stato -eq 'inAttesa' | Sort-Object Inizio) $Adesso))
-        $progetti = @(@($orc) + $attivi + $falliti | ForEach-Object { [string]$_.Progetto } | Sort-Object -Unique)
-        if ($progetti.Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessun run in corso, in coda o fallito</p>') }
-        $ordine = foreach ($p in $progetti) {
-            $vivi = @(@($orc) + $attivi | Where-Object { $_.Progetto -eq $p -and $_.Stato -ne 'concluso' })
-            [pscustomobject]@{ Nome = $p; Attese = @($vivi | Where-Object Stato -eq 'inAttesa').Count; Vivi = $vivi.Count
-                Falliti = @($falliti | Where-Object Progetto -eq $p).Count }
+            "<div class=`"dato`"><b>$($Build.InProgress)</b>in corso</div><div class=`"dato`"><b>$($Build.InQueue)</b>in coda</div>" +
+            "<div class=`"dato attesa`"><b>$($Build.OnHold)</b>in attesa di approvazione</div>" +
+            "<div class=`"dato fallito`"><b>$($Build.FailedCount)</b>falliti nelle ultime $($Build.Hours) ore</div></div>")
+        foreach ($e in @($Build.Errors)) { [void]$t.AppendLine("<p class=`"meta`">Progetto non letto: $(E $e)</p>") }
+        $orc = @(if ($Build.PSObject.Properties['Orchestrators']) { $Build.Orchestrators })
+        $active = @($Build.Active); $failed = @($Build.Failed)
+        $pool = @(if ($Build.PSObject.Properties['PoolAgents']) { $Build.PoolAgents })
+        [void]$t.AppendLine((Format-PoolAgents $pool @(@($orc) + $active)))
+        [void]$t.AppendLine((Format-BuildFilters @(@($orc) + $active + $failed)))
+        [void]$t.AppendLine((Format-PendingApproval @(@($orc) + $active | Where-Object State -eq 'inAttesa' | Sort-Object Start) $Now))
+        $projects = @(@($orc) + $active + $failed | ForEach-Object { [string]$_.Project } | Sort-Object -Unique)
+        if ($projects.Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessun run in corso, in coda o fallito</p>') }
+        $order = foreach ($p in $projects) {
+            $alive = @(@($orc) + $active | Where-Object { $_.Project -eq $p -and $_.State -ne 'concluso' })
+            [pscustomobject]@{ Name = $p; Holds = @($alive | Where-Object State -eq 'inAttesa').Count; Alive = $alive.Count
+                Failed = @($failed | Where-Object Project -eq $p).Count }
         }
-        foreach ($p in @($ordine | Sort-Object @{ e = 'Attese'; Descending = $true }, @{ e = 'Vivi'; Descending = $true }, @{ e = 'Falliti'; Descending = $true }, Nome)) {
-            [void]$t.Append((Format-BloccoProgetto $p.Nome @($orc | Where-Object Progetto -eq $p.Nome) @($attivi | Where-Object Progetto -eq $p.Nome) @($falliti | Where-Object Progetto -eq $p.Nome) $Build.Ore $Adesso))
+        foreach ($p in @($order | Sort-Object @{ e = 'Holds'; Descending = $true }, @{ e = 'Alive'; Descending = $true }, @{ e = 'Failed'; Descending = $true }, Name)) {
+            [void]$t.Append((Format-ProjectBlock $p.Name @($orc | Where-Object Project -eq $p.Name) @($active | Where-Object Project -eq $p.Name) @($failed | Where-Object Project -eq $p.Name) $Build.Hours $Now))
         }
     }
     else { [void]$t.AppendLine('<p class="libero">lettura in corso...</p>') }
@@ -1053,101 +1143,113 @@ function Format-SezioneBuild($Build, [string]$Errore, $Adesso, [string]$UrlPr, [
 }
 
 # Ogni nodo e una schedina: id e titolo, stato sulla board, e dove sta adesso la card (lo dice il modello, dalla kanban).
-function Format-Catena($Catena) {
-    $nodi = foreach ($n in @($Catena.Nodi)) {
-        $stato = if ($n.StatoBoard) { "<span class=`"stato`">$(E $n.StatoBoard)</span>" } else { '' }
-        $dove = if ($n.Dove) { "<span class=`"dove`">$(E $n.Dove)</span>" } else { '' }
-        $numero = Format-CardLink $n
-        $spunta = if ($n.Stato -eq 'unita') { '<span class="spunta" role="img" aria-label="unita">&#10003;</span> ' } else { '' }
-        "<div data-id=`"$($n.Id)`" class=`"nodo stato-$($n.Stato)`"><b>$spunta$numero</b>$stato$dove</div>"
+function Format-Chain($Chain) {
+    $nodes = foreach ($n in @($Chain.Nodes)) {
+        $state = if ($n.BoardState) { "<span class=`"stato`">$(E $n.BoardState)</span>" } else { '' }
+        $where = if ($n.Where) { "<span class=`"dove`">$(E $n.Where)</span>" } else { '' }
+        $number = Format-CardLink $n
+        $tick = if ($n.State -eq 'unita') { '<span class="spunta" role="img" aria-label="unita">&#10003;</span> ' } else { '' }
+        "<div data-id=`"$($n.Id)`" class=`"nodo stato-$($n.State)`"><b>$tick$number</b>$state$where</div>"
     }
-    '<div class="catena">' + ($nodi -join '<span class="freccia">&rarr;</span>') + '</div>'
+    '<div class="catena">' + ($nodes -join '<span class="freccia">&rarr;</span>') + '</div>'
 }
 
 # D52: una funzionalita come una scheda: la Feature con il suo stato, la card di chiusura con il suo stato e dove sta, poi le altre card,
 # ognuna con il suo stato sulla board e dove sta nella kanban (lo dice il modello, come per le catene).
-function Format-Funzionalita($F) {
-    $dove = { param($V) if ($V.Dove) { "<span class=`"dove`">$(E $V.Dove)</span>" } else { '' } }
-    $chiusura = $F.Chiusura
-    $righe = foreach ($c in @($F.Card | Where-Object { -not $_.EChiusura })) {
-        "<li data-id=`"$($c.Id)`">$(Format-CardLink $c) $(Format-StatoBoard $c)$(& $dove $c)</li>"
+# D60: la scheda ha la sua posizione nella priorita e dice se e in pausa; con il server (Token) si trascina e ha il pulsante pausa/riprendi.
+# Una Feature senza card di chiusura (raggruppa soltanto) mostra solo le sue card.
+function Format-FeatureGroup($F, [string]$Token = '', [int]$Position = 0) {
+    $where = { param($V) if ($V.Where) { "<span class=`"dove`">$(E $V.Where)</span>" } else { '' } }
+    $closing = $F.Closing
+    $lines = foreach ($c in @($F.Card | Where-Object { -not $_.IsClosing })) {
+        "<li data-id=`"$($c.Id)`">$(Format-CardLink $c) $(Format-BoardState $c)$(& $where $c)</li>"
     }
-    $feature = [pscustomobject]@{ Id = $F.Feature; UrlCard = $F.UrlCard; Titolo = $F.Titolo }
-    "<div class=`"funzionalita-voce`" data-feature=`"$($F.Feature)`"><h3>Feature $(Format-CardLink $feature) <span class=`"stato`">$(E $F.StatoFeature)</span></h3>" +
-        "<div class=`"chiusura`" data-id=`"$($chiusura.Id)`"><span class=`"campo`">Card di chiusura:</span> $(Format-CardLink $chiusura) $(Format-StatoBoard $chiusura)$(& $dove $chiusura)</div>" +
-        "<ul>$(@($righe) -join '')</ul></div>"
+    $pause = [bool]$(if ($F.PSObject.Properties['Pause']) { $F.Pause } else { $false })
+    $class = if ($pause) { 'funzionalita-voce in-pausa' } else { 'funzionalita-voce' }
+    $drag = if ($Token) { ' draggable="true"' } else { '' }
+    $number = if ($Position -gt 0) { "<span class=`"posizione`">$Position</span>" } else { '' }
+    $sign = if ($pause) { '<span class="pausa-segno">in pausa</span>' } else { '' }
+    $button = if ($Token) {
+        $title = if ($pause) { 'Riprendi: le card della Feature ripartono' } else { 'Metti in pausa: nessuna card della Feature avanza, le sessioni in corso finiscono' }
+        "<button type=`"button`" class=`"pausa`" data-id=`"$($F.Feature)`" data-pausa=`"$(if ($pause) { '1' } else { '0' })`" title=`"$title`" aria-label=`"$title`">$(if ($pause) { '&#9654;' } else { '&#10074;&#10074;' })</button>"
+    } else { '' }
+    $feature = [pscustomobject]@{ Id = $F.Feature; UrlCard = $F.UrlCard; Title = $F.Title }
+    $closingHead = if ($closing) { "<div class=`"chiusura`" data-id=`"$($closing.Id)`"><span class=`"campo`">Card di chiusura:</span> $(Format-CardLink $closing) $(Format-BoardState $closing)$(& $where $closing)</div>" } else { '' }
+    $list = if (@($lines).Count -gt 0) { "<ul>$(@($lines) -join '')</ul>" } else { '<span class="vuota">nessuna card aperta</span>' }
+    "<div class=`"$class`" data-feature=`"$($F.Feature)`"$drag><h3>$number<span>Feature $(Format-CardLink $feature) <span class=`"stato`">$(E $F.FeatureState)</span></span>$sign$button</h3>" +
+        $closingHead + $list + '</div>'
 }
 
 # Oltre questo numero di lezioni stabili le sezioni per ruolo partono chiuse: sono lunghe e si aprono quando servono.
-$script:SogliaStabiliAperte = 8
+$script:OpenStableThreshold = 8
 
 # Una lezione che si apre con un clic: la situazione e il titolo, il testo intero (e testo dell'agente: sempre E) sotto, con gli a capo.
 # data-ricorda: lo script delle schede ricorda se e aperta, perche la pagina si ricarica da sola.
-function Format-LezioneApribile($L, [string]$Tipo) {
-    $testo = if ($L.PSObject.Properties['Testo']) { [string]$L.Testo } else { '' }
-    '<details class="lezione" data-ricorda="' + $Tipo + '-' + (E $L.Id) + '"><summary>' + (E $L.Situazione) + '</summary><pre class="testo-lezione">' + (E $testo.TrimEnd()) + '</pre></details>'
+function Format-OpenableLesson($L, [string]$Type) {
+    $text = if ($L.PSObject.Properties['Text']) { [string]$L.Text } else { '' }
+    '<details class="lezione" data-ricorda="' + $Type + '-' + (E $L.Id) + '"><summary>' + (E $L.Situation) + '</summary><pre class="testo-lezione">' + (E $text.TrimEnd()) + '</pre></details>'
 }
 
 # La sezione Apprendimento (D46): i blocchi, gli on-hold, le correzioni e le lezioni applicate per ruolo e per settimana, e le
 # lezioni in prova che aspettano la conferma (la fusione della PR della memoria). $A e Apprendimento del modello: il riassunto
 # (Righe, gia calcolato da Get-RiassuntoApprendimento) e le due letture con il loro esito. Il registro e le lezioni si leggono
 # separate e una puo mancare senza l'altra: ognuna dice il suo errore. Lezioni $null = ancora non lette.
-function Format-SezioneApprendimento($A) {
+function Format-LearningSection($A) {
     $t = [System.Text.StringBuilder]::new()
-    $righe = @($A.Righe)
-    $sotto = @("Per ruolo e per settimana ISO (da lunedi), $(E $A.Finestra)")
-    if ($A.PSObject.Properties['LetturaLezioni'] -and $A.LetturaLezioni) { $sotto += "lezioni in prova lette alle $(E (([datetime]$A.LetturaLezioni).ToString('HH:mm:ss')))" }
+    $lines = @($A.Lines)
+    $below = @("Per ruolo e per settimana ISO (da lunedi), $(E $A.Window)")
+    if ($A.PSObject.Properties['LessonsReading'] -and $A.LessonsReading) { $below += "lezioni in prova lette alle $(E (([datetime]$A.LessonsReading).ToString('HH:mm:ss')))" }
     [void]$t.AppendLine('<section class="apprendimento" data-sezione="apprendimento"><h2>Apprendimento</h2>')
-    [void]$t.AppendLine("<p class=`"sotto`">$($sotto -join ' &middot; ')</p>")
-    if ($A.ErroreRegistro) { [void]$t.AppendLine("<div class=`"avviso`">Non riesco a leggere il registro dell'apprendimento ($(E $A.ErroreRegistro)).</div>") }
-    elseif ($righe.Count -eq 0) { [void]$t.AppendLine("<p class=`"libero`">nessun blocco, on-hold o correzione registrato nelle $(E $A.Finestra)</p>") }
+    [void]$t.AppendLine("<p class=`"sotto`">$($below -join ' &middot; ')</p>")
+    if ($A.LogError) { [void]$t.AppendLine("<div class=`"avviso`">Non riesco a leggere il registro dell'apprendimento ($(E $A.LogError)).</div>") }
+    elseif ($lines.Count -eq 0) { [void]$t.AppendLine("<p class=`"libero`">nessun blocco, on-hold o correzione registrato nelle $(E $A.Window)</p>") }
     else {
-        $corpo = foreach ($r in $righe) {
-            '<tr data-ruolo="' + (E $r.Ruolo) + '" data-settimana="' + (E $r.Settimana) + '">' +
-            (Format-Cella ((E $r.Settimana) + ' <span class="dove">dal ' + (E $r.Lunedi) + '</span>')) + (Format-Cella (E $r.Ruolo)) +
-            (Format-Cella ([string][int]$r.Blocchi) 'num') + (Format-Cella ([string][int]$r.OnHold) 'num') +
-            (Format-Cella ([string][int]$r.Correzioni) 'num') + (Format-Cella ([string][int]$r.LezioniApplicate) 'num') + '</tr>'
+        $body = foreach ($r in $lines) {
+            '<tr data-ruolo="' + (E $r.Role) + '" data-settimana="' + (E $r.Week) + '">' +
+            (Format-Cell ((E $r.Week) + ' <span class="dove">dal ' + (E $r.Monday) + '</span>')) + (Format-Cell (E $r.Role)) +
+            (Format-Cell ([string][int]$r.Blocks) 'num') + (Format-Cell ([string][int]$r.OnHold) 'num') +
+            (Format-Cell ([string][int]$r.Corrections) 'num') + (Format-Cell ([string][int]$r.AppliedLessons) 'num') + '</tr>'
         }
-        [void]$t.AppendLine((Format-Tabella @('Settimana', 'Ruolo', 'Blocchi', 'On-hold', 'Correzioni', 'Lezioni applicate') @($corpo)))
+        [void]$t.AppendLine((Format-HtmlTable @('Settimana', 'Ruolo', 'Blocchi', 'On-hold', 'Correzioni', 'Lezioni applicate') @($body)))
     }
     # Le lezioni che hanno evitato un blocco (la regola e in Get-RiassuntoApprendimento): "finora" perche una card ancora aperta puo cambiare il conto.
-    $evitati = @($A.Evitati)
-    if ($evitati.Count -gt 0) {
-        $corpo = foreach ($e in $evitati) {
-            '<tr data-evitata="' + (E $e.Lezione) + '">' + (Format-Cella ('<b>' + (E $e.Lezione) + '</b>')) + (Format-Cella (E $e.Ruolo)) +
-            (Format-Cella ('card ' + ((@($e.Card) | ForEach-Object { [string][int]$_ }) -join ', '))) + '</tr>'
+    $avoided = @($A.Avoided)
+    if ($avoided.Count -gt 0) {
+        $body = foreach ($e in $avoided) {
+            '<tr data-evitata="' + (E $e.Lesson) + '">' + (Format-Cell ('<b>' + (E $e.Lesson) + '</b>')) + (Format-Cell (E $e.Role)) +
+            (Format-Cell ('card ' + ((@($e.Card) | ForEach-Object { [string][int]$_ }) -join ', '))) + '</tr>'
         }
-        [void]$t.AppendLine("<h3>Lezioni che hanno evitato un blocco finora<span class=`"conta`">$($evitati.Count)</span></h3>")
-        [void]$t.AppendLine((Format-Tabella @('Lezione', 'Ruolo', 'Applicata su') @($corpo)))
+        [void]$t.AppendLine("<h3>Lezioni che hanno evitato un blocco finora<span class=`"conta`">$($avoided.Count)</span></h3>")
+        [void]$t.AppendLine((Format-HtmlTable @('Lezione', 'Ruolo', 'Applicata su') @($body)))
     }
-    $lezioni = $A.Lezioni
-    $conta = if ($null -ne $lezioni) { "<span class=`"conta`">$(@($lezioni).Count)</span>" } else { '' }
-    [void]$t.AppendLine("<h3>Lezioni in prova in attesa di conferma$conta</h3>")
-    if ($A.ErroreLezioni) { [void]$t.AppendLine("<div class=`"avviso`">Lezioni in prova non lette del tutto ($(E $A.ErroreLezioni)).</div>") }
-    if ($null -eq $lezioni) { if (-not $A.ErroreLezioni) { [void]$t.AppendLine('<p class="libero">lettura in corso...</p>') } }
-    elseif (@($lezioni).Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessuna lezione in prova</p>') }
+    $lessons = $A.Lessons
+    $count = if ($null -ne $lessons) { "<span class=`"conta`">$(@($lessons).Count)</span>" } else { '' }
+    [void]$t.AppendLine("<h3>Lezioni in prova in attesa di conferma$count</h3>")
+    if ($A.LessonsError) { [void]$t.AppendLine("<div class=`"avviso`">Lezioni in prova non lette del tutto ($(E $A.LessonsError)).</div>") }
+    if ($null -eq $lessons) { if (-not $A.LessonsError) { [void]$t.AppendLine('<p class="libero">lettura in corso...</p>') } }
+    elseif (@($lessons).Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessuna lezione in prova</p>') }
     else {
-        $corpo = foreach ($l in @($lezioni)) {
-            '<tr data-lezione="' + (E $l.Id) + '">' + (Format-Cella ('<b>' + (E $l.Id) + '</b>')) + (Format-Cella (E $l.Ruolo)) +
-            (Format-Cella (E $l.Repo)) + (Format-Cella (Format-LezioneApribile $l 'lezione')) + '</tr>'
+        $body = foreach ($l in @($lessons)) {
+            '<tr data-lezione="' + (E $l.Id) + '">' + (Format-Cell ('<b>' + (E $l.Id) + '</b>')) + (Format-Cell (E $l.Role)) +
+            (Format-Cell (E $l.Repo)) + (Format-Cell (Format-OpenableLesson $l 'lezione')) + '</tr>'
         }
-        [void]$t.AppendLine((Format-Tabella @('Id', 'Ruolo', 'Repo', 'Situazione (clic per leggerla)') @($corpo)))
+        [void]$t.AppendLine((Format-HtmlTable @('Id', 'Ruolo', 'Repo', 'Situazione (clic per leggerla)') @($body)))
     }
     # Le lezioni stabili (gia confermate), una sezione per ruolo: aperta se in tutto sono poche, chiusa se tante (SogliaStabiliAperte).
-    $stabili = $null; if ($A.PSObject.Properties['Stabili']) { $stabili = $A.Stabili }   # un if come espressione scarta l'array vuoto
-    if ($null -ne $stabili) {
-        $stabili = @($stabili)
-        [void]$t.AppendLine("<h3>Lezioni stabili<span class=`"conta`">$($stabili.Count)</span></h3>")
-        if ($stabili.Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessuna lezione stabile</p>') }
+    $stable = $null; if ($A.PSObject.Properties['Stable']) { $stable = $A.Stable }   # un if come espressione scarta l'array vuoto
+    if ($null -ne $stable) {
+        $stable = @($stable)
+        [void]$t.AppendLine("<h3>Lezioni stabili<span class=`"conta`">$($stable.Count)</span></h3>")
+        if ($stable.Count -eq 0) { [void]$t.AppendLine('<p class="libero">nessuna lezione stabile</p>') }
         else {
-            $aperte = if ($stabili.Count -le $script:SogliaStabiliAperte) { ' open' } else { '' }
-            foreach ($g in @($stabili | Group-Object Ruolo | Sort-Object Name)) {
-                $corpo = foreach ($l in $g.Group) {
-                    '<tr data-stabile="' + (E $l.Id) + '">' + (Format-Cella ('<b>' + (E $l.Id) + '</b>')) + (Format-Cella (E $l.Repo)) +
-                    (Format-Cella (Format-LezioneApribile $l 'stabile')) + '</tr>'
+            $open = if ($stable.Count -le $script:OpenStableThreshold) { ' open' } else { '' }
+            foreach ($g in @($stable | Group-Object Role | Sort-Object Name)) {
+                $body = foreach ($l in $g.Group) {
+                    '<tr data-stabile="' + (E $l.Id) + '">' + (Format-Cell ('<b>' + (E $l.Id) + '</b>')) + (Format-Cell (E $l.Repo)) +
+                    (Format-Cell (Format-OpenableLesson $l 'stabile')) + '</tr>'
                 }
-                [void]$t.AppendLine('<details class="stabili" data-ruolo-stabili="' + (E $g.Name) + '" data-ricorda="stabili-' + (E $g.Name) + '"' + $aperte + '><summary><b>' + (E $g.Name) + '</b><span class="conta">' + $g.Count + '</span></summary>')
-                [void]$t.AppendLine((Format-Tabella @('Id', 'Repo', 'Situazione (clic per leggerla)') @($corpo)))
+                [void]$t.AppendLine('<details class="stabili" data-ruolo-stabili="' + (E $g.Name) + '" data-ricorda="stabili-' + (E $g.Name) + '"' + $open + '><summary><b>' + (E $g.Name) + '</b><span class="conta">' + $g.Count + '</span></summary>')
+                [void]$t.AppendLine((Format-HtmlTable @('Id', 'Repo', 'Situazione (clic per leggerla)') @($body)))
                 [void]$t.AppendLine('</details>')
             }
         }
@@ -1159,47 +1261,65 @@ function Format-SezioneApprendimento($A) {
 # ---- la quota (D51) ---------------------------------------------------------------------------------------------
 # Il modello ha Quota (Get-RiepilogoQuota in Decisioni.psm1, come oggetto) o niente: senza, la pagina non dice niente sulla quota.
 
-function Get-DatiQuota($Modello) {
-    if ($Modello.PSObject.Properties['Quota'] -and $null -ne $Modello.Quota) { $Modello.Quota } else { $null }
+function Get-QuotaData($Model) {
+    if ($Model.PSObject.Properties['Quota'] -and $null -ne $Model.Quota) { $Model.Quota } else { $null }
 }
-function Format-PercentoQuota($Frazione) { if ($null -eq $Frazione) { '?' } else { "$([math]::Round([double]$Frazione * 100))%" } }
-function Format-QuandoQuota($Iso) {
+function Format-QuotaPercent($Fraction) { if ($null -eq $Fraction) { '?' } else { "$([math]::Round([double]$Fraction * 100))%" } }
+function Format-QuotaTime($Iso) {
     $d = ConvertTo-DataUtc $Iso
     if ($null -eq $d) { 'data non nota' } else { $d.ToLocalTime().ToString('dd/MM HH:mm') }
 }
 
 # La riga di testata, sempre: uso settimanale, soglia (e se e alzata, fino a quando), reset e bypass.
-function Format-RigaQuota($Q) {
-    $soglia = "soglia $(Format-PercentoQuota $Q.Soglia)"
-    if ($Q.DaOverride) { $soglia += " (alzata fino al $(Format-QuandoQuota $Q.Reset))" }
-    $ignora = if ($Q.IgnoraRiserva) { "riserva ignorata fino al $(Format-QuandoQuota $Q.Reset)" } else { 'riserva non ignorata' }
-    $reset = if ($Q.Reset) { "reset $(Format-QuandoQuota $Q.Reset)" } else { 'reset non noto' }
+function Format-QuotaLine($Q) {
+    $threshold = "soglia $(Format-QuotaPercent $Q.Threshold)"
+    if ($Q.DaOverride) { $threshold += " (alzata fino al $(Format-QuotaTime $Q.Reset))" }
+    $ignore = if ($Q.IgnoreReserve) { "riserva ignorata fino al $(Format-QuotaTime $Q.Reset)" } else { 'riserva non ignorata' }
+    $reset = if ($Q.Reset) { "reset $(Format-QuotaTime $Q.Reset)" } else { 'reset non noto' }
     # un override che c'e ma non vale (scaduto, illeggibile, fuori range) non deve restare invisibile: la soglia e quella di limiti.json
-    $ignorato = if ($Q.Override -in 'scaduto', 'illeggibile', 'fuoriRange') { " &middot; override ignorato: $(E $Q.Override)" } else { '' }
-    "<p class=`"quota-riga`">Quota settimanale: <b>$(E (Format-PercentoQuota $Q.Uso))</b> usata &middot; $(E $soglia) &middot; $(E $reset) &middot; $(E $ignora)$ignorato</p>"
+    $ignored = if ($Q.Override -in 'scaduto', 'illeggibile', 'fuoriRange') { " &middot; override ignorato: $(E $Q.Override)" } else { '' }
+    $line5 = ''
+    # D60: la finestra di 5 ore, con la sua soglia (alzata o no) e il suo reset; un modello senza il campo non la ha
+    if ($Q.PSObject.Properties['FiveHourThreshold']) {
+        $threshold5 = "soglia $(Format-QuotaPercent $Q.FiveHourThreshold)"
+        if ($Q.FromFiveHourOverride) { $threshold5 += " (alzata fino alle $(Format-QuotaTime $Q.FiveHourReset))" }
+        $reset5 = if ($Q.FiveHourReset) { "reset $(Format-QuotaTime $Q.FiveHourReset)" } else { 'reset non noto' }
+        $line5 = "<p class=`"quota-riga`">Quota 5 ore: <b>$(E (Format-QuotaPercent $Q.FiveHourUsage))</b> usata &middot; $(E $threshold5) &middot; $(E $reset5)</p>"
+    }
+    "<p class=`"quota-riga`">Quota settimanale: <b>$(E (Format-QuotaPercent $Q.Usage))</b> usata &middot; $(E $threshold) &middot; $(E $reset) &middot; $(E $ignore)$ignored</p>$line5"
 }
 
 # I comandi, solo con il server (Token): alzare la soglia (in %, max 95), ignorare la riserva, ripristinare. Parlano con POST /soglia.
-function Format-ComandiQuota($Q, [string]$Token) {
+function Format-QuotaCommands($Q, [string]$Token) {
     $t = E $Token
-    $valore = [math]::Round([double]$Q.Soglia * 100)
-    $minimo = [math]::Round([double]$Q.SogliaMin * 100); $massimo = [math]::Round([double]$Q.SogliaMax * 100)
-    $spunta = if ($Q.IgnoraRiserva) { ' checked' } else { '' }
-    "<span class=`"quota-comandi`"><label for=`"quota-soglia`">Soglia %</label><input type=`"number`" id=`"quota-soglia`" min=`"$minimo`" max=`"$massimo`" step=`"1`" value=`"$valore`">" +
+    $value = [math]::Round([double]$Q.Threshold * 100)
+    $minimum = [math]::Round([double]$Q.MinThreshold * 100); $maximum = [math]::Round([double]$Q.MaxThreshold * 100)
+    $tick = if ($Q.IgnoreReserve) { ' checked' } else { '' }
+    "<span class=`"quota-comandi`"><label for=`"quota-soglia`">Soglia %</label><input type=`"number`" id=`"quota-soglia`" min=`"$minimum`" max=`"$maximum`" step=`"1`" value=`"$value`">" +
         "<button type=`"button`" id=`"quota-applica`" data-token=`"$t`">Applica</button>" +
-        "<input type=`"checkbox`" id=`"quota-ignora`" data-token=`"$t`"$spunta><label for=`"quota-ignora`">Ignora la riserva fino al reset</label>" +
-        "<button type=`"button`" id=`"quota-ripristina`" data-token=`"$t`">Ripristina</button><span class=`"esito-ado`" role=`"status`"></span></span>"
+        "<input type=`"checkbox`" id=`"quota-ignora`" data-token=`"$t`"$tick><label for=`"quota-ignora`">Ignora la riserva fino al reset</label>" +
+        "<button type=`"button`" id=`"quota-ripristina`" data-token=`"$t`">Ripristina</button>" + (Format-QuotaCommands5Hours $Q $t) + "<span class=`"esito-ado`" role=`"status`"></span></span>"
+}
+
+# D60: il campo e il pulsante della soglia delle 5 ore, solo con un reset della finestra noto e futuro. $T e il token gia escapato.
+function Format-QuotaCommands5Hours($Q, [string]$T) {
+    if (-not $Q.PSObject.Properties['CanSetFiveHour'] -or -not $Q.CanSetFiveHour) { return '' }
+    $value = [math]::Round([double]$Q.FiveHourThreshold * 100)
+    $minimum = [math]::Round([double]$Q.MinThreshold * 100); $maximum = [math]::Round([double]$Q.MaxThreshold * 100)
+    "<label for=`"quota-soglia-5`">Soglia 5 ore %</label><input type=`"number`" id=`"quota-soglia-5`" min=`"$minimum`" max=`"$maximum`" step=`"1`" value=`"$value`">" +
+        "<button type=`"button`" id=`"quota-applica-5`" data-token=`"$T`">Applica</button>"
 }
 
 # Il banner a tutta larghezza in cima, solo quando gli agenti sono fermi per la quota (Blocco), col colore suo e i comandi accanto.
 function Format-BannerQuota($Q, [string]$Token) {
-    $b = $Q.Blocco
-    $fino = Format-QuandoQuota $b.Fino
-    $causa = if ($b.Causa -eq 'limite') { "Gli agenti sono fermi: limite di token raggiunto, riprendono il $fino." }
-             else { "Gli agenti sono fermi: riserva settimanale. L'uso e al $(Format-PercentoQuota $b.Uso), la soglia e $(Format-PercentoQuota $b.Soglia): ripartono al reset, il $fino." }
-    $dettaglio = if ($b.Causa -eq 'limite') { "Uso settimanale $(Format-PercentoQuota $Q.Uso), soglia $(Format-PercentoQuota $Q.Soglia). La pausa dopo il limite di token non si salta: le sessioni fallirebbero." } else { '' }
-    $comandi = if ($Token -and $Q.PuoImpostare) { Format-ComandiQuota $Q $Token } else { '' }
-    "<div class=`"banner-quota`" role=`"alert`" data-causa=`"$(E $b.Causa)`"><div class=`"banner-testo`"><b>$(E $causa)</b>$(if ($dettaglio) { ' ' + (E $dettaglio) })</div>$comandi</div>"
+    $b = $Q.Block
+    $fino = Format-QuotaTime $b.Fino
+    $cause = if ($b.Cause -eq 'limite') { "Gli agenti sono fermi: limite di token raggiunto, riprendono il $fino." }
+             elseif ($b.Cause -eq 'cinqueOre') { "Gli agenti sono fermi: soglia delle 5 ore. L'uso e al $(Format-QuotaPercent $b.Usage), la soglia e $(Format-QuotaPercent $b.Threshold): ripartono al reset della finestra, il $fino." }
+             else { "Gli agenti sono fermi: riserva settimanale. L'uso e al $(Format-QuotaPercent $b.Usage), la soglia e $(Format-QuotaPercent $b.Threshold): ripartono al reset, il $fino." }
+    $detail = if ($b.Cause -eq 'limite') { "Uso settimanale $(Format-QuotaPercent $Q.Usage), soglia $(Format-QuotaPercent $Q.Threshold). La pausa dopo il limite di token non si salta: le sessioni fallirebbero." } else { '' }
+    $commands = if ($Token -and $Q.CanSet) { Format-QuotaCommands $Q $Token } else { '' }
+    "<div class=`"banner-quota`" role=`"alert`" data-causa=`"$(E $b.Cause)`"><div class=`"banner-testo`"><b>$(E $cause)</b>$(if ($detail) { ' ' + (E $detail) })</div>$commands</div>"
 }
 
 # ---- la suite (D53) ----------------------------------------------------------------------------------------------
@@ -1208,38 +1328,38 @@ function Format-BannerQuota($Q, [string]$Token) {
 
 # La Suite compatta, per la testata: chiusa dice versione installata e stato (in rosso se chiede qualcosa a una persona) e, se c'e,
 # la versione nuova; aperta mostra il riquadro intero, comandi compresi. Ricorda se e aperta (details[data-ricorda], come gli altri).
-function Format-SuiteCompatta($S, [string]$Token) {
-    $installata = if ($S.Installata) { E $S.Installata } else { 'non letta' }
-    $classe = if ($S.Allarme) { 'suite-pillola allarme' } else { 'suite-pillola' }
-    $nuova = if ($S.Disponibile) { " &middot; nuova: <b>$(E $S.Disponibile)</b>" } else { '' }
-    "<details class=`"suite-compatta`" data-ricorda=`"suite`"><summary><span class=`"suite-nome`">Suite</span> <b>$installata</b> &middot; <span class=`"$classe`">$(E $S.Stato)</span>$nuova</summary>`n" +
-        (Format-SezioneSuite $S $Token) + '</details>'
+function Format-CompactSuite($S, [string]$Token) {
+    $installed = if ($S.Installed) { E $S.Installed } else { 'non letta' }
+    $class = if ($S.Alarm) { 'suite-pillola allarme' } else { 'suite-pillola' }
+    $new = if ($S.Available) { " &middot; nuova: <b>$(E $S.Available)</b>" } else { '' }
+    "<details class=`"suite-compatta`" data-ricorda=`"suite`"><summary><span class=`"suite-nome`">Suite</span> <b>$installed</b> &middot; <span class=`"$class`">$(E $S.State)</span>$new</summary>`n" +
+        (Format-SuiteSection $S $Token) + '</details>'
 }
 
-function Format-SezioneSuite($S, [string]$Token) {
+function Format-SuiteSection($S, [string]$Token) {
     $t = [System.Text.StringBuilder]::new()
     [void]$t.AppendLine('<section class="suite" data-sezione="suite"><h2>Suite</h2>')
-    $disp = if ($S.Disponibile) { E $S.Disponibile } else { 'nessuna: sei all&#39;ultima versione' }
-    [void]$t.AppendLine("<p>Installata: <b>$(E $S.Installata)</b> &middot; Disponibile: <b>$disp</b> &middot; Ultimo controllo: <b>$(E $S.UltimoControllo)</b></p>")
-    $classe = if ($S.Allarme) { 'suite-stato allarme' } else { 'suite-stato' }
-    [void]$t.AppendLine("<p class=`"$classe`">Stato: $(E $S.Stato)</p>")
-    if ($S.ErroreControllo) { [void]$t.AppendLine("<p class=`"suite-stato allarme`">Il controllo di origin non e riuscito: $(E $S.ErroreControllo)</p>") }
+    $disp = if ($S.Available) { E $S.Available } else { 'nessuna: sei all&#39;ultima versione' }
+    [void]$t.AppendLine("<p>Installata: <b>$(E $S.Installed)</b> &middot; Disponibile: <b>$disp</b> &middot; Ultimo controllo: <b>$(E $S.LastCheck)</b></p>")
+    $class = if ($S.Alarm) { 'suite-stato allarme' } else { 'suite-stato' }
+    [void]$t.AppendLine("<p class=`"$class`">Stato: $(E $S.State)</p>")
+    if ($S.CheckError) { [void]$t.AppendLine("<p class=`"suite-stato allarme`">Il controllo di origin non e riuscito: $(E $S.CheckError)</p>") }
     if (@($S.Pr).Count -gt 0) {
         [void]$t.AppendLine("<p>PR in arrivo ($(@($S.Pr).Count)):</p><ul class=`"suite-pr`">")
         foreach ($p in @($S.Pr)) {
-            $voce = "PR $([int]$p.Numero)"
-            $link = if ("$($p.Url)" -match '^https?://') { "<a href=`"$(E $p.Url)`" target=`"_blank`" rel=`"noopener`">$voce</a>" } else { $voce }
-            [void]$t.AppendLine("<li>${link}: $(E $p.Titolo)</li>")
+            $areaEntry = "PR $([int]$p.Numero)"
+            $link = if ("$($p.Url)" -match '^https?://') { "<a href=`"$(E $p.Url)`" target=`"_blank`" rel=`"noopener`">$areaEntry</a>" } else { $areaEntry }
+            [void]$t.AppendLine("<li>${link}: $(E $p.Title)</li>")
         }
         [void]$t.AppendLine('</ul>')
     }
     if ($Token) {
         $k = E $Token
-        $spunta = if ($S.Automatico) { ' checked' } else { '' }
+        $tick = if ($S.Automatic) { ' checked' } else { '' }
         [void]$t.AppendLine("<p class=`"giro`"><button type=`"button`" id=`"suite-aggiorna`" data-token=`"$k`">Aggiorna adesso</button>" +
-            "<input type=`"checkbox`" id=`"suite-automatico`" data-token=`"$k`"$spunta><label for=`"suite-automatico`">Aggiornamento automatico</label><span class=`"esito-ado`" role=`"status`"></span></p>")
+            "<input type=`"checkbox`" id=`"suite-automatico`" data-token=`"$k`"$tick><label for=`"suite-automatico`">Aggiornamento automatico</label><span class=`"esito-ado`" role=`"status`"></span></p>")
     }
-    else { [void]$t.AppendLine("<p>Aggiornamento automatico: <b>$(if ($S.Automatico) { 'acceso' } else { 'spento' })</b></p>") }
+    else { [void]$t.AppendLine("<p>Aggiornamento automatico: <b>$(if ($S.Automatic) { 'acceso' } else { 'spento' })</b></p>") }
     [void]$t.AppendLine('</section>')
     $t.ToString()
 }
@@ -1248,51 +1368,53 @@ function Format-SezioneSuite($S, [string]$Token) {
 # VistaServer.psm1) la testata ha i pulsanti "Avvia smistatore" e "Aggiorna agenti e card", che fanno POST con il token in un
 # header, e la pagina la ricarica lo script (il meta refresh resta in <noscript>); senza, niente pulsanti e ricarica il meta
 # refresh. I due contatori ci sono sempre.
-function New-PaginaVista($Modello, [int]$Secondi = 10, [string]$Token = '') {
-    $script:PaginaConServer = [bool]$Token; $script:TokenPagina = $Token
+function New-DashboardPage($Model, [int]$Seconds = 10, [string]$Token = '') {
+    $script:PageWithServer = [bool]$Token; $script:PageToken = $Token
     $h = [System.Text.StringBuilder]::new()
     [void]$h.AppendLine('<!DOCTYPE html>')
     [void]$h.AppendLine('<html lang="it">')
     [void]$h.AppendLine('<head>')
     [void]$h.AppendLine('<meta charset="utf-8">')
     [void]$h.AppendLine('<meta name="viewport" content="width=device-width, initial-scale=1">')
-    $meta = "<meta http-equiv=`"refresh`" content=`"$Secondi`">"
+    $meta = "<meta http-equiv=`"refresh`" content=`"$Seconds`">"
     [void]$h.AppendLine($(if ($Token) { "<noscript>$meta</noscript>" } else { $meta }))
     [void]$h.AppendLine('<title>Agenti</title>')
     [void]$h.AppendLine('<style>' + $script:Css + '</style>')
     [void]$h.AppendLine('</head>')
     [void]$h.AppendLine('<body>')
-    $ricarica = if ($Token) { ' data-ricarica="script"' } else { '' }
+    $reload = if ($Token) { ' data-ricarica="script"' } else { '' }
     # La testata, prima di <main> e visibile da ogni scheda: in alto a destra la Suite (D53), compatta. Senza schede (pipeline non ancora
     # lette) anche il link per aprire l'ufficio, che con le schede sta nella sua scheda.
-    $conSuite = $Modello.PSObject.Properties['Suite'] -and $null -ne $Modello.Suite
-    $conSchedeTestata = ($Modello.PSObject.Properties['BuildAdo'] -and $null -ne $Modello.BuildAdo) -or ($Modello.PSObject.Properties['ErroreBuild'] -and [string]$Modello.ErroreBuild)
-    if ($conSuite -or -not $conSchedeTestata) {
+    $conSuite = $Model.PSObject.Properties['Suite'] -and $null -ne $Model.Suite
+    $withHeadTabs = ($Model.PSObject.Properties['BuildAdo'] -and $null -ne $Model.BuildAdo) -or ($Model.PSObject.Properties['BuildError'] -and [string]$Model.BuildError)
+    if ($conSuite -or -not $withHeadTabs) {
         [void]$h.AppendLine('<div class="testata">')
-        if ($conSuite) { [void]$h.AppendLine((Format-SuiteCompatta $Modello.Suite $Token)) }
-        if (-not $conSchedeTestata) { [void]$h.AppendLine('<a href="ufficio.html" target="_blank" rel="noopener" title="Apre l&#39;ufficio degli agenti in una scheda a parte">Apri l&#39;ufficio</a>') }
+        if ($conSuite) { [void]$h.AppendLine((Format-CompactSuite $Model.Suite $Token)) }
+        if (-not $withHeadTabs) { [void]$h.AppendLine('<a href="ufficio.html" target="_blank" rel="noopener" title="Apre l&#39;ufficio degli agenti in una scheda a parte">Apri l&#39;ufficio</a>') }
         [void]$h.AppendLine('</div>')
     }
-    [void]$h.AppendLine("<main data-generata=`"$(E $Modello.Generata.ToString('o'))`"$ricarica>")
-    $quota = Get-DatiQuota $Modello
-    if ($quota -and $quota.Blocco) { [void]$h.AppendLine((Format-BannerQuota $quota $Token)) }
+    [void]$h.AppendLine("<main data-generata=`"$(E $Model.Generated.ToString('o'))`"$reload>")
+    $quota = Get-QuotaData $Model
+    if ($quota -and $quota.Block) { [void]$h.AppendLine((Format-BannerQuota $quota $Token)) }
+    # D60: il sistema in pausa si vede subito, sopra tutto
+    if ($Model.PSObject.Properties['SystemInPause'] -and $Model.SystemInPause) { [void]$h.AppendLine('<div class="banner-pausa" role="status">Sistema in pausa: lo smistatore chiude le sessioni che finiscono, ma non lancia niente e non sposta card.</div>') }
     # Due schede: Agenti (kanban e catene) e Pipeline (i run di tutti i progetti). Senza lettura delle pipeline niente schede.
     # Senza JavaScript i due pannelli si vedono uno sotto l'altro; con lo script se ne vede uno, ricordato in sessionStorage.
-    $build = if ($Modello.PSObject.Properties['BuildAdo']) { $Modello.BuildAdo } else { $null }
-    $erroreBuild = if ($Modello.PSObject.Properties['ErroreBuild']) { [string]$Modello.ErroreBuild } else { '' }
-    $urlPr = if ($Modello.PSObject.Properties['UrlPullRequest']) { [string]$Modello.UrlPullRequest } else { '' }
-    $conSchede = $null -ne $build -or $erroreBuild
-    if ($conSchede) {
-        $contaP = ''
-        if ($erroreBuild) { $contaP = '<span class="conta allarme" title="lettura fallita">!</span>' }
-        elseif ($build.InAttesa -gt 0) { $contaP = "<span class=`"conta attenzione`" title=`"in attesa di approvazione`">$($build.InAttesa)</span>" }
+    $build = if ($Model.PSObject.Properties['BuildAdo']) { $Model.BuildAdo } else { $null }
+    $buildError = if ($Model.PSObject.Properties['BuildError']) { [string]$Model.BuildError } else { '' }
+    $urlPr = if ($Model.PSObject.Properties['UrlPullRequest']) { [string]$Model.UrlPullRequest } else { '' }
+    $withTabs = $null -ne $build -or $buildError
+    if ($withTabs) {
+        $countP = ''
+        if ($buildError) { $countP = '<span class="conta allarme" title="lettura fallita">!</span>' }
+        elseif ($build.OnHold -gt 0) { $countP = "<span class=`"conta attenzione`" title=`"in attesa di approvazione`">$($build.OnHold)</span>" }
         # Il contatore dell'Apprendimento: le lezioni in prova che aspettano la conferma (nessuna, o non ancora lette: niente contatore).
-        $contaA = ''
-        $appr = if ($Modello.PSObject.Properties['Apprendimento']) { $Modello.Apprendimento } else { $null }
-        if ($null -ne $appr -and $null -ne $appr.Lezioni -and @($appr.Lezioni).Count -gt 0) { $contaA = "<span class=`"conta attenzione`" title=`"lezioni in prova in attesa di conferma`">$(@($appr.Lezioni).Count)</span>" }
+        $countA = ''
+        $learning = if ($Model.PSObject.Properties['Learning']) { $Model.Learning } else { $null }
+        if ($null -ne $learning -and $null -ne $learning.Lessons -and @($learning.Lessons).Count -gt 0) { $countA = "<span class=`"conta attenzione`" title=`"lezioni in prova in attesa di conferma`">$(@($learning.Lessons).Count)</span>" }
         [void]$h.AppendLine('<div class="schede" role="tablist"><button type="button" role="tab" data-scheda="agenti" aria-selected="true">Agenti</button>' +
-            "<button type=`"button`" role=`"tab`" data-scheda=`"pipeline`" aria-selected=`"false`">Pipeline$contaP</button>" +
-            "<button type=`"button`" role=`"tab`" data-scheda=`"apprendimento`" aria-selected=`"false`">Apprendimento$contaA</button>" +
+            "<button type=`"button`" role=`"tab`" data-scheda=`"pipeline`" aria-selected=`"false`">Pipeline$countP</button>" +
+            "<button type=`"button`" role=`"tab`" data-scheda=`"apprendimento`" aria-selected=`"false`">Apprendimento$countA</button>" +
             '<button type="button" role="tab" data-scheda="ufficio" aria-selected="false">Ufficio</button>' +
             '<span class="disposizione" role="group" aria-label="Disposizione"><button type="button" data-disposizione="schede" aria-pressed="true" title="una scheda alla volta">Schede</button>' +
             '<button type="button" data-disposizione="affiancate" aria-pressed="false" title="Agenti e Pipeline uno accanto all&#39;altro (l&#39;Apprendimento sotto)">Affiancate</button>' +
@@ -1301,29 +1423,31 @@ function New-PaginaVista($Modello, [int]$Secondi = 10, [string]$Token = '') {
     }
     [void]$h.AppendLine('<div data-pannello="agenti" role="tabpanel">')
     [void]$h.AppendLine('<h1>Agenti</h1>')
-    $sotto = "Generata alle $(E $Modello.Generata.ToString('yyyy-MM-dd HH:mm:ss')) &middot; Ultimo giro dello smistatore $(E $Modello.UltimoGiro) &middot; prossimo $(E $Modello.ProssimoGiro)"
-    [void]$h.AppendLine("<p class=`"sotto`">$sotto</p>")
-    $iso = if ($Modello.PSObject.Properties['ProssimoGiroIso']) { [string]$Modello.ProssimoGiroIso } else { '' }
-    [void]$h.AppendLine("<p class=`"contatori`">Pagina: si ricarica fra <b id=`"conta-pagina`" data-secondi=`"$Secondi`">$Secondi s</b> &middot; Smistatore: parte fra <b id=`"conta-smistatore`" data-quando=`"$(E $iso)`">&hellip;</b></p>")
+    $below = "Generata alle $(E $Model.Generated.ToString('yyyy-MM-dd HH:mm:ss')) &middot; Ultimo giro dello smistatore $(E $Model.LastCycle) &middot; prossimo $(E $Model.NextCycle)"
+    [void]$h.AppendLine("<p class=`"sotto`">$below</p>")
+    $iso = if ($Model.PSObject.Properties['NextCycleIso']) { [string]$Model.NextCycleIso } else { '' }
+    [void]$h.AppendLine("<p class=`"contatori`">Pagina: si ricarica fra <b id=`"conta-pagina`" data-secondi=`"$Seconds`">$Seconds s</b> &middot; Smistatore: parte fra <b id=`"conta-smistatore`" data-quando=`"$(E $iso)`">&hellip;</b></p>")
     if ($quota) {
-        [void]$h.AppendLine((Format-RigaQuota $quota))
-        if ($Token -and $quota.PuoImpostare -and -not $quota.Blocco) { [void]$h.AppendLine("<p class=`"giro`">$(Format-ComandiQuota $quota $Token)</p>") }
+        [void]$h.AppendLine((Format-QuotaLine $quota))
+        if ($Token -and $quota.CanSet -and -not $quota.Block) { [void]$h.AppendLine("<p class=`"giro`">$(Format-QuotaCommands $quota $Token)</p>") }
     }
     if ($Token) {
         $t = E $Token
-        [void]$h.AppendLine("<p class=`"giro`"><button type=`"button`" id=`"giro`" data-token=`"$t`">Avvia smistatore</button><button type=`"button`" id=`"aggiorna`" data-token=`"$t`">Aggiorna agenti e card</button><span id=`"giro-esito`" class=`"esito-ado`" role=`"status`"></span></p>")
+        $inPause = $Model.PSObject.Properties['SystemInPause'] -and $Model.SystemInPause
+        $pauseButton = "<button type=`"button`" id=`"pausa-sistema`" data-token=`"$t`" data-pausa=`"$(if ($inPause) { '1' } else { '0' })`">$(if ($inPause) { '&#9654; Riprendi il sistema' } else { '&#10074;&#10074; Metti in pausa il sistema' })</button>"
+        [void]$h.AppendLine("<p class=`"giro`">$pauseButton<button type=`"button`" id=`"giro`" data-token=`"$t`">Avvia smistatore</button><button type=`"button`" id=`"aggiorna`" data-token=`"$t`">Aggiorna agenti e card</button><span id=`"giro-esito`" class=`"esito-ado`" role=`"status`"></span></p>")
     }
 
     # D53: il riquadro Suite sta nella testata (Format-SuiteCompatta), visibile da ogni scheda
 
-    if ($Modello.ErroreAdo) {
-        [void]$h.AppendLine("<div class=`"avviso`">Azure DevOps non risponde ($(E $Modello.ErroreAdo)): le card in coda e da fare non si vedono, resta la parte locale.</div>")
+    if ($Model.AdoError) {
+        [void]$h.AppendLine("<div class=`"avviso`">Azure DevOps non risponde ($(E $Model.AdoError)): le card in coda e da fare non si vedono, resta la parte locale.</div>")
     }
 
-    if (-not $Modello.ErroreAdo -and @($Modello.Catene).Count -gt 0) {
+    if (-not $Model.AdoError -and @($Model.Chains).Count -gt 0) {
         # in cima, sopra la kanban, chiuso di default: se l'utente lo apre lo ricorda sessionStorage (ogni accesso e protetto)
-        [void]$h.AppendLine("<details class=`"catene`"><summary>Catene delle card<span class=`"pillola`">$(@($Modello.Catene).Count)</span><span class=`"nota`">le card che aspettano altre card: clic per aprire</span></summary><div class=`"catene-lista`">")
-        foreach ($c in @($Modello.Catene)) { [void]$h.AppendLine((Format-Catena $c)) }
+        [void]$h.AppendLine("<details class=`"catene`"><summary>Catene delle card<span class=`"pillola`">$(@($Model.Chains).Count)</span><span class=`"nota`">le card che aspettano altre card: clic per aprire</span></summary><div class=`"catene-lista`">")
+        foreach ($c in @($Model.Chains)) { [void]$h.AppendLine((Format-Chain $c)) }
         [void]$h.AppendLine('</div><ul class="legenda"><li><span class="campione stato-unita"></span><span>unita: il suo lavoro e in develop</span></li><li><span class="campione stato-lavorazione"></span><span>in lavorazione: ha un ramo che avanza o una sessione</span></li><li><span class="campione stato-coda"></span><span>in coda: non e ancora partita</span></li></ul></details>')
         [void]$h.AppendLine('<script>')
         [void]$h.AppendLine("(function () { var d = document.querySelector('details.catene'); if (!d) return;")
@@ -1333,52 +1457,56 @@ function New-PaginaVista($Modello, [int]$Secondi = 10, [string]$Token = '') {
         [void]$h.AppendLine('</script>')
     }
     # D52: le funzionalita, aperte di default (poche) ma comprimibili con un clic, e fuori dai details delle catene; lo script delle schede ricorda se sono aperte. Un modello senza il campo non le ha.
-    if (-not $Modello.ErroreAdo -and $Modello.PSObject.Properties['Funzionalita'] -and @($Modello.Funzionalita).Count -gt 0) {
-        [void]$h.AppendLine("<details class=`"funzionalita`" data-ricorda=`"funzionalita`" open><summary><h2>Funzionalita<span class=`"pillola`">$(@($Modello.Funzionalita).Count)</span><span class=`"nota`">le card sotto la loro Feature, con lo stato della card di chiusura: clic per chiudere</span></h2></summary><div class=`"funzionalita-lista`">")
-        foreach ($f in @($Modello.Funzionalita)) { [void]$h.AppendLine((Format-Funzionalita $f)) }
+    if (-not $Model.AdoError -and $Model.PSObject.Properties['FeatureGroup'] -and @($Model.FeatureGroup).Count -gt 0) {
+        $note = if ($Token) { 'in ordine di priorita: trascina una scheda per spostarla, il pulsante la mette in pausa' } else { 'in ordine di priorita (l ordine del backlog in Azure DevOps)' }
+        [void]$h.AppendLine("<details class=`"funzionalita`" data-ricorda=`"funzionalita`" open><summary><h2>Funzionalita<span class=`"pillola`">$(@($Model.FeatureGroup).Count)</span><span class=`"nota`">$note</span></h2></summary><span id=`"funzionalita-esito`" class=`"esito-ado`" role=`"status`" data-token=`"$(E $Token)`"></span><div class=`"funzionalita-lista`">")
+        $position = 0
+        foreach ($f in @($Model.FeatureGroup)) { $position++; [void]$h.AppendLine((Format-FeatureGroup $f $Token $position)) }
         [void]$h.AppendLine('</div></details>')
     }
     # La pagina disegna solo le colonne che ha: senza Azure DevOps restano gli agenti (e la pipeline se ha qualcosa).
-    $conOperatore = -not $Modello.ErroreAdo
-    $conPipeline = (-not $Modello.ErroreAdo) -or @($Modello.Pipeline).Count -gt 0
-    $conSupervisore = $Modello.PSObject.Properties['Supervisore'] -and $null -ne $Modello.Supervisore
-    $tracce = @('minmax(150px,1fr)') * (@($Modello.Agenti).Count + [int]$conSupervisore)
-    if ($conOperatore) { $tracce += 'minmax(190px,1.2fr)' }
-    if ($conPipeline) { $tracce += 'minmax(170px,0.8fr)' }
-    [void]$h.AppendLine("<div class=`"kanban`" style=`"grid-template-columns:$($tracce -join ' ')`">")
-    foreach ($a in @($Modello.Agenti)) { [void]$h.Append((Format-ColonnaAgente $a)) }
-    if ($conSupervisore) { [void]$h.Append((Format-ColonnaSupervisore $Modello.Supervisore)) }
-    if ($conOperatore) { [void]$h.Append((Format-ColonnaOperatore $Modello.Operatore)) }
-    if ($conPipeline) { [void]$h.Append((Format-ColonnaPipeline $Modello.Pipeline)) }
+    $withOperator = -not $Model.AdoError
+    $conPipeline = (-not $Model.AdoError) -or @($Model.Pipeline).Count -gt 0
+    $withSupervisor = $Model.PSObject.Properties['Supervisor'] -and $null -ne $Model.Supervisor
+    $traces = @('minmax(150px,1fr)') * (@($Model.Agents).Count + [int]$withSupervisor)
+    if ($withOperator) { $traces += 'minmax(190px,1.2fr)' }
+    if ($conPipeline) { $traces += 'minmax(170px,0.8fr)' }
+    [void]$h.AppendLine("<div class=`"kanban`" style=`"grid-template-columns:$($traces -join ' ')`">")
+    foreach ($a in @($Model.Agents)) { [void]$h.Append((Format-AgentColumn $a)) }
+    if ($withSupervisor) { [void]$h.Append((Format-SupervisorColumn $Model.Supervisor)) }
+    if ($withOperator) { [void]$h.Append((Format-OperatorColumn $Model.Operator)) }
+    if ($conPipeline) { [void]$h.Append((Format-PipelineColumn $Model.Pipeline)) }
     [void]$h.AppendLine('</div>')
 
     # Con le schede l'Apprendimento ha la sua (piu sotto). Senza schede (niente lettura delle pipeline) non ha un posto suo e resta
     # in fondo al pannello degli agenti, sotto la kanban. Un modello senza Apprendimento (o con $null) non ha la sezione.
-    if (-not $conSchede -and $Modello.PSObject.Properties['Apprendimento'] -and $null -ne $Modello.Apprendimento) { [void]$h.Append((Format-SezioneApprendimento $Modello.Apprendimento)) }
+    if (-not $withTabs -and $Model.PSObject.Properties['Learning'] -and $null -ne $Model.Learning) { [void]$h.Append((Format-LearningSection $Model.Learning)) }
     [void]$h.AppendLine('</div>')
-    if ($conSchede) {
+    if ($withTabs) {
         [void]$h.AppendLine('<div class="divisore" role="separator" tabindex="0" data-divisore="agenti" aria-label="Allarga o stringi i pannelli" title="Trascina per allargare o stringere; doppio clic per tornare com&#39;era"></div>')
         [void]$h.AppendLine('<div data-pannello="pipeline" role="tabpanel">')
-        $lettura = if ($Modello.PSObject.Properties['LetturaBuild'] -and $Modello.LetturaBuild) { ([datetime]$Modello.LetturaBuild).ToString('HH:mm:ss') } else { '' }
-        $ogni = if ($Modello.PSObject.Properties['SecondiAdo']) { [int]$Modello.SecondiAdo } else { 0 }
-        [void]$h.Append((Format-SezioneBuild $build $erroreBuild $Modello.Generata $urlPr $lettura $ogni $Token))
+        $reading = if ($Model.PSObject.Properties['BuildReading'] -and $Model.BuildReading) { ([datetime]$Model.BuildReading).ToString('HH:mm:ss') } else { '' }
+        $each = if ($Model.PSObject.Properties['AdoSeconds']) { [int]$Model.AdoSeconds } else { 0 }
+        [void]$h.Append((Format-BuildSection $build $buildError $Model.Generated $urlPr $reading $each $Token))
         [void]$h.AppendLine('</div>')
         # Il secondo divisore, fra Pipeline e Apprendimento: serve solo affiancate (in colonna i pannelli sono impilati e il CSS lo nasconde).
         [void]$h.AppendLine('<div class="divisore secondo" role="separator" tabindex="0" data-divisore="pipeline" aria-label="Allarga o stringi Pipeline e Apprendimento" title="Trascina per allargare o stringere; doppio clic per tornare com&#39;era"></div>')
         # La terza scheda e un pannello come gli altri, dentro .pannelli: affiancate sta nella terza colonna, in colonna sotto la Pipeline.
         # Senza dati (modello senza Apprendimento, lettura non ancora fatta) il posto c'e lo stesso e lo dice.
         [void]$h.AppendLine('<div data-pannello="apprendimento" role="tabpanel">')
-        if ($null -ne $appr) { [void]$h.Append((Format-SezioneApprendimento $appr)) }
+        if ($null -ne $learning) { [void]$h.Append((Format-LearningSection $learning)) }
         else { [void]$h.AppendLine('<h2>Apprendimento</h2><p class="libero" data-sezione="apprendimento-vuota">nessun dato: la lettura dell''apprendimento non e ancora stata fatta</p>') }
         [void]$h.AppendLine('</div>')
         # La scheda Ufficio (VistaUfficioPannello.psm1): un pannello come gli altri, che solo lei puo agganciare sopra o sotto le altre schede.
-        [void]$h.AppendLine((Get-SchedaUfficio))
+        # Il terzo divisore, fra il pannello che precede e l'Ufficio: affiancate lo allarga o lo stringe come gli altri (in colonna non serve).
+        [void]$h.AppendLine('<div class="divisore terzo" role="separator" tabindex="0" data-divisore="ufficio" aria-label="Allarga o stringi l&#39;Ufficio" title="Trascina per allargare o stringere; doppio clic per tornare com&#39;era"></div>')
+        [void]$h.AppendLine((Get-OfficeTab))
         [void]$h.AppendLine('</div>')
-        [void]$h.AppendLine($script:ScriptSchede)
-        [void]$h.AppendLine((Get-ScriptUfficio))
+        [void]$h.AppendLine($script:TabsScript)
+        [void]$h.AppendLine((Get-OfficeScript))
     }
-    [void]$h.AppendLine($script:ScriptContatori)
-    if ($Token) { [void]$h.AppendLine($script:ScriptGiro) }
+    [void]$h.AppendLine($script:CountersScript)
+    if ($Token) { [void]$h.AppendLine($script:CycleScript) }
     [void]$h.AppendLine('</main>')
     [void]$h.AppendLine('</body>')
     [void]$h.AppendLine('</html>')
@@ -1387,7 +1515,7 @@ function New-PaginaVista($Modello, [int]$Secondi = 10, [string]$Token = '') {
 
 # ---- la pagina di una sessione -----------------------------------------------------------------------------------
 
-$script:CssSessione = @'
+$script:SessionCss = @'
 .ev { background: var(--superficie); border: 1px solid var(--bordo); border-left: 4px solid var(--grigio); border-radius: 8px; padding: 7px 10px; margin: 6px 0; overflow-wrap: anywhere; }
 .ev pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .ev.testo { border-left-color: var(--accento); }
@@ -1401,53 +1529,53 @@ $script:CssSessione = @'
 .ripresa { margin: 14px 0 6px; padding-top: 6px; border-top: 2px dashed var(--bordo); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--attenuato); }
 '@
 
-function Format-EventoSessione($Ev) {
-    if ($Ev.Tipo -eq 'ripresa') { return "<div class=`"ripresa`">$(E $Ev.Testo)</div>" }
-    $errore = if ($Ev.Errore) { ' errore' } else { '' }
-    $taglio = if ($Ev.Tagliato) { "<span class=`"taglio`">$(if ($Ev.Tipo -eq 'strumento') { 'parametri tagliati' } else { 'risultato tagliato' }): il resto non si vede qui</span>" } else { '' }
-    switch ($Ev.Tipo) {
-        'strumento' { return "<div class=`"ev strumento$errore`"><span class=`"tipo`">strumento</span> <b>$(E $Ev.Nome)</b><pre>$(E $Ev.Testo)</pre>$taglio</div>" }
-        'risultato' { return "<div class=`"ev risultato$errore`"><span class=`"tipo`">risultato</span><pre>$(E $Ev.Testo)</pre>$taglio</div>" }
-        'esito' { return "<div class=`"ev esito$errore`"><span class=`"tipo`">esito</span><pre>$(E $Ev.Testo)</pre></div>" }
-        default { return "<div class=`"ev testo`"><pre>$(E $Ev.Testo)</pre></div>" }
+function Format-SessionEvent($Ev) {
+    if ($Ev.Type -eq 'ripresa') { return "<div class=`"ripresa`">$(E $Ev.Text)</div>" }
+    $failure = if ($Ev.Error) { ' errore' } else { '' }
+    $cut = if ($Ev.Truncated) { "<span class=`"taglio`">$(if ($Ev.Type -eq 'strumento') { 'parametri tagliati' } else { 'risultato tagliato' }): il resto non si vede qui</span>" } else { '' }
+    switch ($Ev.Type) {
+        'strumento' { return "<div class=`"ev strumento$failure`"><span class=`"tipo`">strumento</span> <b>$(E $Ev.Name)</b><pre>$(E $Ev.Text)</pre>$cut</div>" }
+        'risultato' { return "<div class=`"ev risultato$failure`"><span class=`"tipo`">risultato</span><pre>$(E $Ev.Text)</pre>$cut</div>" }
+        'esito' { return "<div class=`"ev esito$failure`"><span class=`"tipo`">esito</span><pre>$(E $Ev.Text)</pre></div>" }
+        default { return "<div class=`"ev testo`"><pre>$(E $Ev.Text)</pre></div>" }
     }
 }
 
 # La pagina dello stream di una sessione: in cima i dati della scheda (dal modello), poi gli eventi dal piu vecchio al piu
 # recente (Get-EventiSessione). Si apre scorsa in fondo, dove arrivano i nuovi; se chi legge e risalito, la ricarica lo lascia
 # dov'e (sessionStorage, ogni accesso in try/catch: senza storage la pagina funziona uguale, scorsa in fondo).
-function New-PaginaSessione($Sessione, $Eventi, [int]$Saltati = 0, [bool]$Finita = $false, [int]$Secondi = 10) {
-    $S = $Sessione
+function New-SessionPage($Session, $Events, [int]$Skipped = 0, [bool]$Finished = $false, [int]$Seconds = 10) {
+    $S = $Session
     $h = [System.Text.StringBuilder]::new()
     [void]$h.AppendLine('<!DOCTYPE html>')
     [void]$h.AppendLine('<html lang="it">')
     [void]$h.AppendLine('<head>')
     [void]$h.AppendLine('<meta charset="utf-8">')
     [void]$h.AppendLine('<meta name="viewport" content="width=device-width, initial-scale=1">')
-    [void]$h.AppendLine("<meta http-equiv=`"refresh`" content=`"$Secondi`">")
+    [void]$h.AppendLine("<meta http-equiv=`"refresh`" content=`"$Seconds`">")
     [void]$h.AppendLine("<title>Sessione #$($S.Id)</title>")
-    [void]$h.AppendLine('<style>' + $script:Css + $script:CssSessione + '</style>')
+    [void]$h.AppendLine('<style>' + $script:Css + $script:SessionCss + '</style>')
     [void]$h.AppendLine('</head>')
     [void]$h.AppendLine('<body>')
     [void]$h.AppendLine('<main>')
     [void]$h.AppendLine("<h1>$(Format-CardLink $S)</h1>")
-    if ($Finita) { [void]$h.AppendLine('<div class="avviso">sessione finita</div>') }
+    if ($Finished) { [void]$h.AppendLine('<div class="avviso">sessione finita</div>') }
     $chip = @()
     if ($S.Repo) { $chip += "<span class=`"chip`">$(E $S.Repo)</span>" }
-    if ($S.Ruolo) { $chip += "<span class=`"chip`">$(E $S.Ruolo)</span>" }
+    if ($S.Role) { $chip += "<span class=`"chip`">$(E $S.Role)</span>" }
     if ($chip) { [void]$h.AppendLine('<div>' + ($chip -join '') + '</div>') }
     if ($S.Task) {
-        $tt = if ($S.TitoloTask) { " $(E $S.TitoloTask)" } else { '' }
+        $tt = if ($S.TaskTitle) { " $(E $S.TaskTitle)" } else { '' }
         [void]$h.AppendLine("<div class=`"meta`">task <b>$(E $S.Task)</b>$tt</div>")
     }
-    $parti = @()
-    if ($null -ne $S.Minuti) { $parti += "$($S.Minuti) min" }
-    if ($S.TokenTesto) { $parti += (E $S.TokenTesto) }
-    if ($parti) { [void]$h.AppendLine('<div class="meta">' + ($parti -join ' &middot; ') + '</div>') }
+    $parts = @()
+    if ($null -ne $S.Minutes) { $parts += "$($S.Minutes) min" }
+    if ($S.TokenText) { $parts += (E $S.TokenText) }
+    if ($parts) { [void]$h.AppendLine('<div class="meta">' + ($parts -join ' &middot; ') + '</div>') }
     [void]$h.AppendLine('<h2>Stream</h2>')
-    if ($Saltati -gt 0) { [void]$h.AppendLine("<p class=`"sotto`">$Saltati eventi precedenti non mostrati</p>") }
-    if (@($Eventi).Count -eq 0) { [void]$h.AppendLine('<p class="vuoto">nessun evento ancora</p>') }
-    foreach ($ev in @($Eventi)) { [void]$h.AppendLine((Format-EventoSessione $ev)) }
+    if ($Skipped -gt 0) { [void]$h.AppendLine("<p class=`"sotto`">$Skipped eventi precedenti non mostrati</p>") }
+    if (@($Events).Count -eq 0) { [void]$h.AppendLine('<p class="vuoto">nessun evento ancora</p>') }
+    foreach ($ev in @($Events)) { [void]$h.AppendLine((Format-SessionEvent $ev)) }
     [void]$h.AppendLine('</main>')
     [void]$h.AppendLine('<script>')
     [void]$h.AppendLine("(function () { var k = 'scorri:' + location.pathname, v = null;")
@@ -1481,23 +1609,23 @@ main.brief .testo a { color: var(--accento); }
 '@
 
 # Il titolo da mostrare di un ruolo.
-function Get-TitoloRuolo([string]$Ruolo) { if ($script:TitoliRuoli.ContainsKey($Ruolo)) { $script:TitoliRuoli[$Ruolo] } else { $Ruolo } }
+function Get-RoleTitle([string]$Role) { if ($script:RolesTitles.ContainsKey($Role)) { $script:RolesTitles[$Role] } else { $Role } }
 
 # Il brief di un ruolo, da leggere. Titolo e percorso passano da E; $HtmlMarkdown e l'HTML gia convertito (ConvertFrom-Markdown)
 # da un file del repo: non si mescola con dati di Azure DevOps. Niente ricaricamento: e un testo, non uno stato.
-function New-PaginaBrief([string]$Titolo, [string]$Percorso, [string]$HtmlMarkdown) {
+function New-BriefPage([string]$Title, [string]$Path, [string]$HtmlMarkdown) {
     $h = [System.Text.StringBuilder]::new()
     [void]$h.AppendLine('<!DOCTYPE html>')
     [void]$h.AppendLine('<html lang="it">')
     [void]$h.AppendLine('<head>')
     [void]$h.AppendLine('<meta charset="utf-8">')
     [void]$h.AppendLine('<meta name="viewport" content="width=device-width, initial-scale=1">')
-    [void]$h.AppendLine("<title>Brief: $(E $Titolo)</title>")
+    [void]$h.AppendLine("<title>Brief: $(E $Title)</title>")
     [void]$h.AppendLine('<style>' + $script:Css + $script:CssBrief + '</style>')
     [void]$h.AppendLine('</head>')
     [void]$h.AppendLine('<body>')
     [void]$h.AppendLine('<main class="brief">')
-    [void]$h.AppendLine("<p class=`"sotto`"><b>$(E $Titolo)</b> &middot; <code>$(E $Percorso)</code></p>")
+    [void]$h.AppendLine("<p class=`"sotto`"><b>$(E $Title)</b> &middot; <code>$(E $Path)</code></p>")
     [void]$h.AppendLine('<div class="testo">')
     [void]$h.AppendLine($HtmlMarkdown)
     [void]$h.AppendLine('</div>')
@@ -1507,4 +1635,4 @@ function New-PaginaBrief([string]$Titolo, [string]$Percorso, [string]$HtmlMarkdo
     $h.ToString()
 }
 
-Export-ModuleMember -Function New-PaginaVista, New-PaginaSessione, New-PaginaBrief, Get-TitoloRuolo
+Export-ModuleMember -Function New-DashboardPage, New-SessionPage, New-BriefPage, Get-RoleTitle

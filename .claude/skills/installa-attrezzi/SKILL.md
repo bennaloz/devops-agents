@@ -92,7 +92,7 @@ Riassumi cosa è installato e dove: le due skill, gli hook, i PAT e la loro scad
 attività pianificate, la cartella dati `%LOCALAPPDATA%\DevOps.Agents` con log e stato. Poi spiega all'utente
 come si usa:
 
-- un lavoro nuovo in un repo della mappa si porta agli agenti con la skill `devops-agents`, che guida l'analisi e crea la
+- un lavoro nuovo in un repo Acme si porta agli agenti con la skill `devops-agents`, che guida l'analisi e crea la
   card; la card è assegnata a chi la crea, e il suo smistatore la prende quando l'utente la porta in New;
 - la vista su `http://localhost:18799/vista.html` mostra cosa fanno gli agenti e ha il pulsante **giro adesso**;
 - quando i PAT stanno per scadere si rilancia `setup/Install-Attrezzi.ps1 -Pat`;

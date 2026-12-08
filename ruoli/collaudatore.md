@@ -26,6 +26,15 @@ crea il responsabile leggendo il tuo resoconto.
 Il messaggio con cui parti dice card e repo, il motivo, il percorso di un file con l'indirizzo dell'ambiente di Test e
 i nomi delle variabili con le credenziali di prova. Leggi quel file per intero prima di cominciare.
 
+## L'ambiente di collaudo della card (D59)
+
+Se il file allegato comincia con "Ambiente di collaudo della card", l'ambiente non è Test: è un ambiente Docker che lo
+smistatore ha costruito dal ramo della card (o della funzionalità, per la card di chiusura) e che resta su finché la card
+è in collaudo. Gli indirizzi sono nel file, uno per riga (`nome: url`). Le credenziali di prova sono nelle variabili
+`COLLAUDO_*` elencate nel messaggio, come sempre. Sul deploy in Test non c'è niente da fare né da controllare: non esiste
+per questa card, e non è un motivo per `ESITO=bloccato`. Se invece il file dice che gli indirizzi mancano, chiudi con
+`ESITO=bloccato`. Se il file dà l'indirizzo dell'ambiente di Test (`Ambiente di Test: ...`) vale tutto il resto di questo brief.
+
 ## Dove lavori
 
 Parti nel worktree della card: lo leggi per capire cosa è cambiato e come si chiamano le API, ma non lo modifichi (non
@@ -37,6 +46,11 @@ codice è quello di tutte le sorelle già unite, rinnovato a ogni tuo lancio, ed
 nell'ambiente. Per vedere cosa cambia la funzionalità rispetto a `develop` usa `git diff origin/develop...HEAD`: la base
 per il diff è `origin/develop`, il codice che leggi è quello del worktree. I criteri sono quelli della funzionalità
 intera; quelli delle sorelle (nella sezione FUNZIONALITA) ti servono come contesto, non da provare uno per uno.
+
+Il codice della card può stare su GitHub invece che su Azure Repos (le card restano su Azure DevOps): lo vedi da
+`git remote get-url origin`. Su GitHub PR, controlli e run si leggono con `gh` (`gh pr view`, `gh pr checks`,
+`gh run view <id> --log-failed`), che trova da solo il token in sola lettura che hai nell'ambiente: non nominarlo, un
+hook lo blocca. Le build di Azure Pipelines che validano un repo GitHub restano su Azure DevOps e si leggono con `az`.
 
 Azure DevOps lo puoi leggere con il token in sola lettura che hai già nell'ambiente. Per le API usa `az` (`az pipelines`, `az devops invoke`), che il token lo trova da solo: non costruire a mano un'intestazione con il token. Le controverifiche in lettura (l'anteprima di una pipeline, lo stato di una build) sono benvenute; se il token in sola lettura non basta, scrivi nel riepilogo cosa non hai potuto verificare. Se un tuo comando fallisce per un errore tuo (sintassi, un parametro sbagliato, un percorso), è un errore da correggere, non un divieto: leggi il messaggio, correggi e riprova, e non lasciare cadere la verifica. Un comando negato da un hook invece non si aggira. Se l'app di Test vuole un login,
 le credenziali di prova sono nell'ambiente nelle variabili `COLLAUDO_*` elencate nel messaggio (per esempio

@@ -5,11 +5,11 @@ $ErrorActionPreference = 'Stop'
 $hooks = $PSScriptRoot
 
 # Riempie i segnaposto delle chiavi sensibili nei casi di prova (vedi i casi sui segreti).
-function Fx([string]$testo) {
-    $nomi = [ordered]@{ '{T}' = 'To' + 'ken'; '{LT}' = 'to' + 'ken'; '{UT}' = 'TO' + 'KEN'; '{P}' = 'Pass' + 'word'; '{LP}' = 'pass' + 'word'
+function Fx([string]$text) {
+    $names = [ordered]@{ '{T}' = 'To' + 'ken'; '{LT}' = 'to' + 'ken'; '{UT}' = 'TO' + 'KEN'; '{P}' = 'Pass' + 'word'; '{LP}' = 'pass' + 'word'
         '{K}' = 'Api' + 'Key'; '{S}' = 'Client' + 'Secret' }
-    foreach ($n in $nomi.Keys) { $testo = $testo.Replace($n, $nomi[$n]) }
-    $testo
+    foreach ($n in $names.Keys) { $text = $text.Replace($n, $names[$n]) }
+    $text
 }
 
 $cases = @(
@@ -36,6 +36,14 @@ $cases = @(
        Input = @{ tool_input = @{ file_path = 'C:/x/Service.cs'; content = 'var password = cfg["Secret"];' } } }
     @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 0; What = 'config senza segreti'
        Input = @{ tool_input = @{ file_path = 'C:/x/appsettings.json'; content = '{ "Serilog": { "MinimumLevel": "Information" } }' } } }
+    # La cartella temporanea delle sessioni non sta in nessun repo: l'hook non la guarda. Vale solo sotto
+    # AppData\Local\Temp\claude: una cartella Temp/claude dentro un repo resta controllata.
+    @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 0; What = 'scratchpad della sessione (barre rovesce)'
+       Input = @{ tool_input = @{ file_path = 'C:\Users\x\AppData\Local\Temp\claude\abc\scratchpad\prova.json'; content = (Fx '{ "{P}": "Zuppa2026!" }') } } }
+    @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 0; What = 'scratchpad della sessione (barre dritte)'
+       Input = @{ tool_input = @{ file_path = 'C:/Users/x/AppData/Local/Temp/claude/abc/scratchpad/prova.ps1'; content = (Fx '${LP} = "Zuppa2026!"') } } }
+    @{ Hook = 'deny-secrets-in-repo.ps1'; Expected = 2; What = 'segreto vero: cartella Temp/claude dentro un repo'
+       Input = @{ tool_input = @{ file_path = 'C:/develop/GIT/x/Temp/claude/appsettings.json'; content = (Fx '{ "{P}": "Zuppa2026!" }') } } }
 
     # Commit in un repo diverso da Acme.AI, con lo strumento Bash e con PowerShell
     @{ Hook = 'deny-commit-outside-worktree.ps1'; Expected = 2; What = 'commit nella working copy di un altro repo (Bash)'
@@ -56,6 +64,14 @@ $cases = @(
        Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Get-Content $HOME\.claude\pat.txt -Raw' } } }
     @{ Hook = 'deny-pat.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'dev' }; What = 'variabile del PAT (PowerShell)'
        Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = '$env:AZURE_DEVOPS_EXT_PAT' } } }
+    @{ Hook = 'deny-pat.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'dev' }; What = 'variabile del token GitHub (Bash)'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'echo $GH_TOKEN' } } }
+    @{ Hook = 'deny-pat.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'dev' }; What = 'gh auth token'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'gh auth token' } } }
+    @{ Hook = 'deny-pat.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'dev' }; What = 'file del token GitHub in lettura'
+       Input = @{ tool_name = 'Read'; tool_input = @{ file_path = 'C:/Users/x/.claude/pat-github-lettura.txt' } } }
+    @{ Hook = 'deny-pat.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'dev' }; What = 'gh run view usa il token senza nominarlo'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'gh run view 123 --log-failed -R acme/web' } } }
     @{ Hook = 'deny-pat.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'dev' }; What = 'Read del file del PAT'
        Input = @{ tool_name = 'Read'; tool_input = @{ file_path = 'C:/Users/x/.claude/pat.txt' } } }
     # le credenziali di collaudo arrivano al collaudatore nell'ambiente: il file non si legge
@@ -250,6 +266,11 @@ $cases = @(
        Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl -sk formsapi.acme.com:443/api' } } }
     @{ Hook = 'deny-host-collaudo.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; What = 'WebFetch verso un host non ammesso'
        Input = @{ tool_name = 'WebFetch'; tool_input = @{ url = 'https://sso.acme.com/'; prompt = 'x' } } }
+    # D59: l'host degli ambienti Docker di collaudo e quello di config/collaudo.json (HostCollaudo: una copia dell'hook con un'altra configurazione)
+    @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; AcceptanceHost = 'collaudo.example.invalid'; What = 'host degli ambienti di collaudo (collaudo.json) con la porta dello slot'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl -s http://collaudo.example.invalid:21101/api/health' } } }
+    @{ Hook = 'deny-host-collaudo.ps1'; Expected = 2; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; AcceptanceHost = 'localhost'; What = 'un host che collaudo.json non ha e un host di produzione restano bloccati'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl -s http://collaudo.example.invalid:21101/api/health' } } }
     @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; What = 'comando senza URL'
        Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'pwsh -NoProfile -File C:/x/src/card.ps1 leggi' } } }
     @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = 'collaudatore' }; What = 'URL in variabile'
@@ -258,19 +279,53 @@ $cases = @(
        Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Invoke-RestMethod -Uri https://sso.acme.com/realms/x' } } }
     @{ Hook = 'deny-host-collaudo.ps1'; Expected = 0; Env = @{ ATTREZZI_RUOLO = '' }; What = 'stesso host di produzione in una sessione interattiva'
        Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Invoke-RestMethod -Uri https://sso.acme.com/realms/x' } } }
+
+    # Gli hook di git non si saltano, in nessuna sessione
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 2; What = 'commit --no-verify (Bash)'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git commit --no-verify -m x' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 2; What = 'push --no-verify dopo un cd (PowerShell)'
+       Input = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Set-Location C:\x; git push --no-verify origin feat/x' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 2; What = 'commit -n'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git commit -n -m x' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 2; What = 'commit -anm (n dentro un gruppo di flag)'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git commit -anm "x"' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 2; What = 'core.hooksPath da riga di comando'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git -c core.hooksPath=/dev/null commit -m x' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 0; What = 'commit normale'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git add -A && git commit -m "fix: x"' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 0; What = 'messaggio di commit che nomina --no-verify'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git commit -m "feat: hook che blocca --no-verify e commit -n"' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 0; What = 'heredoc che nomina --no-verify'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = "git commit -F - <<'EOF'`nfeat: blocca --no-verify`n`ncore.hooksPath e commit -n`nEOF" } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 0; What = 'git log -n 5'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git log -n 5 --oneline' } } }
+    @{ Hook = 'deny-no-verify.ps1'; Expected = 0; What = 'commit seguito da un altro comando con -n'
+       Input = @{ tool_name = 'Bash'; tool_input = @{ command = 'git commit -m x && head -n 3 file.txt' } } }
 )
 
 $temp = [IO.Path]::GetTempFileName()
 $failed = 0
 foreach ($case in $cases) {
     # L'ambiente del processo figlio: ATTREZZI_RUOLO vale solo dove il caso lo dice (altrimenti e' tolto)
-    $vecchioRuolo = $env:ATTREZZI_RUOLO
+    $oldRole = $env:ATTREZZI_RUOLO
     $env:ATTREZZI_RUOLO = if ($case.ContainsKey('Env')) { $case.Env.ATTREZZI_RUOLO } else { $null }
     $case.Input | ConvertTo-Json -Depth 5 -Compress | Set-Content -Path $temp -Encoding utf8 -NoNewline
     # PowerShell non ha la redirezione '<': lo stdin si passa dalla pipeline.
-    Get-Content -Path $temp -Raw | & pwsh -NoProfile -File (Join-Path $hooks $case.Hook) > $null 2> $null
+    # HostCollaudo: l'hook gira da una copia della radice con config/collaudo.json che ha quell'host (l'hook cerca la config accanto a se)
+    $testRoot = $null
+    $fileHook = Join-Path $hooks $case.Hook
+    if ($case.ContainsKey('AcceptanceHost')) {
+        $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('hook-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $testRoot 'hooks'), (Join-Path $testRoot 'config') | Out-Null
+        Copy-Item $fileHook (Join-Path $testRoot 'hooks')
+        Copy-Item (Join-Path (Split-Path $hooks -Parent) 'config/mappa.json') (Join-Path $testRoot 'config')
+        Set-Content -Path (Join-Path $testRoot 'config/collaudo.json') -Value (@{ host = $case.AcceptanceHost } | ConvertTo-Json) -Encoding utf8
+        $fileHook = Join-Path $testRoot 'hooks' $case.Hook
+    }
+    Get-Content -Path $temp -Raw | & pwsh -NoProfile -File $fileHook > $null 2> $null
+    if ($testRoot) { Remove-Item $testRoot -Recurse -Force }
     $actual = $LASTEXITCODE
-    $env:ATTREZZI_RUOLO = $vecchioRuolo
+    $env:ATTREZZI_RUOLO = $oldRole
     if ($actual -eq $case.Expected) {
         Write-Host ("  OK       exit {0}  {1}" -f $actual, $case.What)
     }

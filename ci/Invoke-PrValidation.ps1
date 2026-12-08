@@ -18,7 +18,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # Non chiamarla $repo: i filtri dei mock nei test leggono $Repo (case-insensitive) e la troverebbero valorizzata.
-$raiz = Split-Path $PSScriptRoot -Parent
+$root = Split-Path $PSScriptRoot -Parent
 
 # Versioni fissate: i test sono scritti per questa Pester e una PSScriptAnalyzer piu' nuova puo' accendere regole nuove.
 $pesterVersion = '6.2.0'
@@ -50,13 +50,13 @@ if ($Step -in 'All', 'Pester') {
 
 if ($Step -in 'All', 'Hooks') {
     # Test-Hooks.ps1 esce con codice diverso da 0 se un caso non da' l'exit code atteso.
-    & pwsh -NoProfile -File (Join-Path $raiz 'hooks\Test-Hooks.ps1')
+    & pwsh -NoProfile -File (Join-Path $root 'hooks\Test-Hooks.ps1')
     if ($LASTEXITCODE -ne 0) { throw "Test-Hooks.ps1 e' uscito con codice $LASTEXITCODE." }
 }
 
 if ($Step -in 'All', 'Analyzer') {
     Use-Module PSScriptAnalyzer $analyzerVersion
-    $found = Invoke-ScriptAnalyzer -Path $raiz -Recurse -Settings (Join-Path $PSScriptRoot 'PSScriptAnalyzerSettings.psd1')
+    $found = Invoke-ScriptAnalyzer -Path $root -Recurse -Settings (Join-Path $PSScriptRoot 'PSScriptAnalyzerSettings.psd1')
     if ($found) {
         $found | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 250 | Write-Host
         throw "PSScriptAnalyzer: $(@($found).Count) violazioni."

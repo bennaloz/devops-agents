@@ -50,8 +50,8 @@ Se l'area manca la predispone questa sessione, non gli agenti (finché l'area no
 
 1. L'area sulla board `DevOps.Agents`: è una modifica ad Azure DevOps, si fa solo con il sì dell'utente e la fa chi amministra il progetto ADO.
 2. La voce in `config/mappa.json` (repo, cartella, progetto ADO, componente, pipeline di deploy in Test e suo
-   parametro, `urlTest` cioè l'indirizzo dell'ambiente di Test che il collaudatore prova), con una PR in
-   `DevOps.Agents`.
+   parametro, `urlTest` cioè l'indirizzo dell'ambiente di Test che il collaudatore prova; se il codice sta su GitHub,
+   anche `"source": "github"` e `"githubRepo": "<owner>/<repo>"`), con una PR in `DevOps.Agents`.
    Se l'app di Test vuole un login, prepara insieme all'utente un account di prova dedicato all'ambiente di Test e salvane le
    credenziali in `~/.claude/collaudo/<repo>.json` (chiave e valore, per esempio `utente`, `password`, `urlLogin`), fuori
    da ogni repo: il collaudatore le riceve come `COLLAUDO_<CHIAVE>`. Senza, ogni collaudo che chiede il login finisce
@@ -82,8 +82,13 @@ Il file per `card crea` ha quattro sezioni `##`, tutte obbligatorie: `Descrizion
 li riscrive `responsabile`. Il recinto dice quali file si toccano e quali no. Una funzionalità su più repo è più
 card, una per repo.
 
+Ogni card sta in una Feature (D60): `card crea` senza `-Feature` si rifiuta. Chiedi all'utente in quale Feature va. Se non
+c'è, prima si crea la Feature: `-Tipo Feature -Raggruppa` per raggruppare card che vanno in `develop` una per una,
+`-Tipo Feature` per una funzionalità D52 da provare intera. La priorità delle Feature e la loro pausa si gestiscono dalla
+vista, nella sezione Funzionalità.
+
 ```
-pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 crea -Tipo 'User Story' -Titolo '<titolo>' -Area 'DevOps.Agents\<area>' -File <file.md>
+pwsh -NoProfile -File C:/develop/GIT/DevOps.Agents/src/card.ps1 crea -Tipo 'User Story' -Feature <id> -Titolo '<titolo>' -Area 'DevOps.Agents\<area>' -File <file.md>
 ```
 
 Le card di una funzionalità divisa si creano con `-Dopo <id>[,<id>...]` (gli id delle card che devono essere unite
